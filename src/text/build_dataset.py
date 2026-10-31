@@ -45,6 +45,8 @@ def main() -> None:
     index = pd.read_csv(INDEX)
     index = index[index["match_method"].isin(["id", "date", "date+location"])].copy()
     index["file"] = index["local_path"].map(lambda p: Path(p).stem)
+    # "RS-*": resoluciones del Pleno de la CIAF que solo aprueban recomendaciones (sin hechos ni análisis)
+    index = index[~index["filename"].str.startswith("RS-")]
 
     sections = pd.read_json(SECTIONS, lines=True)
     for col in INPUT_SECTIONS:
@@ -60,6 +62,7 @@ def main() -> None:
     docs = docs.drop_duplicates("occurrence_id")
 
     inv = pd.read_excel(ERAIL, sheet_name="Investigations")
+    inv = inv[inv["Country"] == "Spain"].drop_duplicates("ERAIL Occurrence")
     years = pd.to_datetime(inv.set_index("ERAIL Occurrence")["Date of occurrence"], errors="coerce").dt.year
 
     labels = report_labels().rename(columns={"source": "label_source"})

@@ -1,0 +1,134 @@
+"""XAI local del modelo de embeddings (módulo B).
+
+1. Contribución exacta de cada fragmento. El vector del informe es la media de los embeddings de sus
+   n fragmentos, y después vienen un StandardScaler y una regresión logística (lineales). Por tanto:
+       logit_k = sum_i  (w_k / s) · e_i / n  +  constante
+   La contribución del fragmento i a la categoría k es (w_k / s) · e_i / n: aditiva y exacta.
+2. Integrated Gradients por token (Captum) dentro de un fragmento, sobre f_k(fragmento) = (w_k/s)·e(fragmento).
+   Línea base: todos los tokens sustituidos por <pad> (salvo los especiales).
+3. SHAP por token (masker de texto) sobre la misma función, para contrastar con IG (Spearman entre tokens).
+4. Explicación por ejemplos: los 3 informes de entrenamiento más parecidos (coseno) y sus categorías.
+
+Uso como módulo (lo usan el notebook de XAI y el caso Angrois):
+    from src.xai.text_local import TextExplainer
+    ex = TextExplainer(); ex.chunk_contributions("ES-2566")
+"""
+
+import joblib
+import numpy as np
+import pandas as pd
+import shap
+import torch
+from captum.attr import LayerIntegratedGradients
+from scipy.stats import spearmanr
+from sentence_transformers import SentenceTransformer
+
+from src.labeling.agreement import CATEGORIES
+from src.text.train_baseline import DATA
+from src.text.train_embeddings import doc_vectors, encode_corpus
+
+DEVICE = "cpu"  # Captum + MPS da problemas con algunas operaciones; para un fragmento basta la CPU
+
+
+class TextExplainer:
+    def __init__(self):
+        bundle = joblib.load("models/text_embeddings.joblib")
+        pipe = bundle["model"]
+        scaler, ovr = pipe.steps[0][1], pipe.steps[1][1]
+        self.W = np.vstack([est.coef_[0] for est in ovr.estimators_]) / scaler.scale_  # (k, 768)
+        self.b = np.array([est.intercept_[0] for est in ovr.estimators_]) - self.W @ scaler.mean_
+        self.pipe = pipe
+
+        self.data = pd.read_parquet(DATA)
+        self.emb, self.doc_index, self.chunks = encode_corpus(self.data)  # lee la caché; no recodifica
+        self.chunks = np.array(self.chunks, dtype=object)
+        self.doc_vecs = doc_vectors(self.emb, self.doc_index, len(self.data))
+
+        self.encoder = SentenceTransformer(bundle["encoder"], device=DEVICE)
+        self.hf = self.encoder[0].auto_model.eval()
+        self.tokenizer = self.encoder.tokenizer
+
+    # 1. Contribución por fragmento -------------------------------------------------------------
+    def doc_id(self, occurrence_id: str) -> int:
+        return int(np.flatnonzero(self.data["occurrence_id"].values == occurrence_id)[0])
+
+    def predict(self, occurrence_id: str) -> pd.Series:
+        d = self.doc_id(occurrence_id)
+        return pd.Series(self.pipe.predict_proba(self.doc_vecs[[d]])[0], index=CATEGORIES)
+
+    def chunk_contributions(self, occurrence_id: str) -> pd.DataFrame:
+        d = self.doc_id(occurrence_id)
+        rows = np.flatnonzero(self.doc_index == d)
+        contrib = self.emb[rows] @ self.W.T / len(rows)  # (n_fragmentos, k)
+        out = pd.DataFrame(contrib, columns=CATEGORIES)
+        out.insert(0, "texto", [self.chunks[r] for r in rows])
+        return out
+
+    def check_decomposition(self, occurrence_id: str) -> float:
+        """Diferencia máxima entre la suma de contribuciones + constante y el logit real (debe ser ~0)."""
+        d = self.doc_id(occurrence_id)
+        contrib = self.chunk_contributions(occurrence_id)[CATEGORIES].sum().values + self.b
+        proba = self.pipe.predict_proba(self.doc_vecs[[d]])[0]
+        return float(np.abs(contrib - np.log(proba / (1 - proba))).max())
+
+    # 2. Integrated Gradients por token ---------------------------------------------------------
+    def _forward(self, input_ids, attention_mask, k):
+        out = self.hf(input_ids=input_ids, attention_mask=attention_mask).last_hidden_state
+        mask = attention_mask.unsqueeze(-1).float()
+        pooled = (out * mask).sum(1) / mask.sum(1)
+        pooled = torch.nn.functional.normalize(pooled, dim=-1)
+        return pooled @ torch.tensor(self.W[k], dtype=pooled.dtype)
+
+    def integrated_gradients(self, text: str, category: str, n_steps: int = 50) -> pd.DataFrame:
+        k = CATEGORIES.index(category)
+        enc = self.tokenizer(f"passage: {text}", return_tensors="pt", truncation=True, max_length=512)
+        ids, mask = enc["input_ids"], enc["attention_mask"]
+        special = torch.tensor(self.tokenizer.get_special_tokens_mask(ids[0].tolist(), already_has_special_tokens=True)).bool()
+        baseline = torch.where(special, ids[0], torch.tensor(self.tokenizer.pad_token_id)).unsqueeze(0)
+        lig = LayerIntegratedGradients(lambda i, m: self._forward(i, m, k), self.hf.embeddings)
+        attr, delta = lig.attribute(ids, baselines=baseline, additional_forward_args=(mask,), n_steps=n_steps,
+                                    return_convergence_delta=True)
+        scores = attr.sum(-1)[0].detach().numpy()
+        tokens = self.tokenizer.convert_ids_to_tokens(ids[0])
+        out = pd.DataFrame({"token": tokens, "ig": scores})
+        out.attrs["convergence_delta"] = float(delta.abs().item())
+        return out
+
+    # 3. SHAP por token -------------------------------------------------------------------------
+    def shap_tokens(self, text: str, category: str, max_evals: int = 500) -> pd.DataFrame:
+        k = CATEGORIES.index(category)
+
+        def f(texts):
+            e = self.encoder.encode([f"passage: {t}" for t in texts], normalize_embeddings=True, batch_size=32)
+            return e @ self.W[k]
+
+        explainer = shap.Explainer(f, shap.maskers.Text(self.tokenizer))
+        sv = explainer([text], max_evals=max_evals, silent=True)
+        return pd.DataFrame({"token": sv.data[0], "shap": sv.values[0]})
+
+    def ig_vs_shap(self, text: str, category: str) -> dict:
+        """Compara IG y SHAP agregando por palabra (ambos tokenizan con el mismo tokenizador)."""
+        ig = self.integrated_gradients(text, category)
+        sh = self.shap_tokens(text, category)
+        ig_words = ig[~ig["token"].isin(self.tokenizer.all_special_tokens)].reset_index(drop=True)
+        ig_words = ig_words.iloc[3:]  # quita "passage", ":" (prefijo de e5)
+        sh_words = sh[sh["token"].str.strip() != ""].reset_index(drop=True)
+        n = min(len(ig_words), len(sh_words))
+        rho = spearmanr(ig_words["ig"].values[:n], sh_words["shap"].values[:n])[0]
+        top_ig = set(ig_words.nlargest(10, "ig")["token"].str.replace("▁", "").str.lower())
+        top_sh = set(sh_words.nlargest(10, "shap")["token"].str.strip().str.replace("▁", "").str.lower())
+        return {"spearman": rho, "top10_overlap": len(top_ig & top_sh), "n_tokens": n,
+                "ig_delta": ig.attrs["convergence_delta"]}
+
+    # 4. Explicación por ejemplos ---------------------------------------------------------------
+    def similar_reports(self, occurrence_id: str, k: int = 3, max_year: int | None = None) -> pd.DataFrame:
+        d = self.doc_id(occurrence_id)
+        v = self.doc_vecs / np.linalg.norm(self.doc_vecs, axis=1, keepdims=True)
+        sims = v @ v[d]
+        candidates = self.data.assign(similitud=sims)
+        candidates = candidates[candidates["occurrence_id"] != occurrence_id]
+        if max_year is not None:
+            candidates = candidates[candidates["year"] <= max_year]
+        top = candidates.nlargest(k, "similitud")
+        top["categorias"] = top[CATEGORIES].apply(lambda r: ", ".join(c for c in CATEGORIES if r[c]), axis=1)
+        return top[["occurrence_id", "year", "similitud", "categorias"]]

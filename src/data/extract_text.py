@@ -34,24 +34,24 @@ def normalize(line: str) -> str:
 
 
 def clean_pages(pages: list[str]) -> str:
-    lines_per_page = [[l for l in p.split("\n")] for p in pages]
+    # Primero se unen los encabezados partidos: si no, las líneas "1.", "2."... se normalizan todas a "#."
+    # y el filtro de líneas repetidas las borra como si fueran cabeceras
+    lines_per_page = [join_split_headings([l for l in p.split("\n") if l.strip()]) for p in pages]
     # Líneas repetidas en más de la mitad de las páginas = cabeceras o pies
-    counts = Counter(n for lines in lines_per_page for n in {normalize(l) for l in lines if l.strip()})
+    counts = Counter(n for lines in lines_per_page for n in {normalize(l) for l in lines})
     threshold = max(2, len(pages) / 2)
     repeated = {n for n, c in counts.items() if c >= threshold}
 
     kept = []
     for lines in lines_per_page:
         for line in lines:
-            if not line.strip():
-                continue
             if normalize(line) in repeated or PAGE_NUMBER.match(line) or TOC_LINE.search(line):
                 continue
             kept.append(line.rstrip())
-    return join_split_headings(kept)
+    return "\n".join(kept)
 
 
-def join_split_headings(lines: list[str]) -> str:
+def join_split_headings(lines: list[str]) -> list[str]:
     """Une "1." + "RESUMEN" en "1. RESUMEN": en los informes desde ~2010 el número va en su propia línea."""
     out = []
     for line in lines:
@@ -59,7 +59,7 @@ def join_split_headings(lines: list[str]) -> str:
             out[-1] = out[-1].strip() + " " + line.strip()
         else:
             out.append(line)
-    return "\n".join(out)
+    return out
 
 
 def extract(pdf_path: Path) -> str:

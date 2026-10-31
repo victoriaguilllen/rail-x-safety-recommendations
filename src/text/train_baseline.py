@@ -2,7 +2,7 @@
 
 Evaluación:
 - Split temporal: train 2006-2012, validación 2013-2015, test 2016+ (simula aprender del pasado).
-  El hiperparámetro C se elige en validación (F1 macro).
+  El hiperparámetro C se elige por CV (3 folds) sobre train+validación: el split de validación es pequeño.
 - Validación cruzada estratificada multietiqueta (5 folds, iterative stratification) sobre todo el corpus,
   porque el test temporal es pequeño y la mezcla de etiquetas cambia mucho con la época.
 Angrois (ES-2566) se excluye siempre: es el caso de estudio.
@@ -54,6 +54,25 @@ def metrics(y_true: np.ndarray, proba: np.ndarray, threshold: float = 0.5) -> tu
     return summary, auc
 
 
+def select_C(X, Y: np.ndarray, factory, grid) -> float:
+    """C con mejor F1 macro en CV estratificada multietiqueta (3 folds) sobre train+validación.
+
+    El split de validación temporal tiene pocas decenas de informes: elegir C solo con él es muy ruidoso.
+    El test temporal no se usa aquí.
+    """
+    cv = MultilabelStratifiedKFold(n_splits=3, shuffle=True, random_state=SEED)
+    take = (lambda A, i: A.iloc[i]) if hasattr(X, "iloc") else (lambda A, i: A[i])
+    scores = {}
+    for C in grid:
+        oof = np.zeros(Y.shape)
+        for i_tr, i_te in cv.split(np.zeros(len(Y)), Y):
+            oof[i_te] = factory(C).fit(take(X, i_tr), Y[i_tr]).predict_proba(take(X, i_te))
+        scores[C] = metrics(Y, oof)[0]["f1_macro"]
+    best = max(scores, key=scores.get)
+    print(f"F1 macro (CV en train+val) por C: { {k: round(v, 3) for k, v in scores.items()} } -> C = {best}")
+    return best
+
+
 def load() -> pd.DataFrame:
     data = pd.read_parquet(DATA)
     return data[data["occurrence_id"] != ANGROIS].reset_index(drop=True)
@@ -70,14 +89,8 @@ def main() -> None:
     for name, part in parts.items():
         print(f"{name}: {len(part)} informes, prevalencia {part[CATEGORIES].mean().round(2).to_dict()}")
 
-    # Elección de C en validación
     tr, va, te = parts["train"], parts["val"], parts["test"]
-    scores = {}
-    for C in C_GRID:
-        model = make_model(C).fit(tr["text"], tr[CATEGORIES].values)
-        scores[C] = metrics(va[CATEGORIES].values, model.predict_proba(va["text"]))[0]["f1_macro"]
-    best_C = max(scores, key=scores.get)
-    print(f"F1 macro en validación por C: { {k: round(v, 3) for k, v in scores.items()} } -> C = {best_C}")
+    best_C = select_C(pd.concat([tr, va])["text"], pd.concat([tr, va])[CATEGORIES].values, make_model, C_GRID)
 
     rows, auc_rows = [], []
     model = make_model(best_C).fit(tr["text"], tr[CATEGORIES].values)

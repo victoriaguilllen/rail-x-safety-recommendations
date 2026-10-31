@@ -26,6 +26,7 @@ import pandas as pd
 ERAIL = Path("data/raw/era/erail_database.xlsx")
 MANIFEST = Path("data/raw/es/manifest.csv")
 OUT = Path("data/interim/es_corpus_index.csv")
+PDF_DIR = Path("data/raw/es/pdf")
 
 
 def to_date(d: str, m: str, y: str) -> date | None:
@@ -87,6 +88,8 @@ def main() -> None:
     titles = dict(zip(es["ERAIL Occurrence"], titles))
 
     manifest = pd.read_csv(MANIFEST)
+    # Misma convención de nombres que download_ciaf.py; no depende de que el manifiesto esté actualizado
+    manifest["local_path"] = [str(PDF_DIR / f"{y}__{f.strip()}") for y, f in zip(manifest["folder_year"], manifest["filename"])]
     rows = []
     for r in manifest.itertuples():
         found_id = re.search(r"ES-\d{2,}", r.filename, re.I)

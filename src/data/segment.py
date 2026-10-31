@@ -28,6 +28,7 @@ import pandas as pd
 TEXT_DIR = Path("data/interim/text")
 OUT = Path("data/interim/es_sections.jsonl")
 
+INLINE_RECOMMENDATIONS = re.compile(r"^\s*(recomendaci[oó]n(es)?|recommendations?)\s*:", re.I)
 HEADING = re.compile(r"^\s*(\d{1,2})((?:\.\d{1,2})*)(\.?\s*-?)\s*(\S.{2,95})$")
 
 # Orden importante: la primera regla que encaja gana.
@@ -77,6 +78,11 @@ def segment(text: str) -> tuple[dict[str, str], list[str]]:
         if heading and top_level:
             current = classify(title) or "otros"
             headings.append(f"{title} -> {current}")
+        elif INLINE_RECOMMENDATIONS.match(line):
+            # Desde ~2010 el RESUMEN incluye la lista de recomendaciones ("Recomendaciones:"): es la etiqueta,
+            # así que se manda a recomendaciones hasta el siguiente encabezado de primer nivel
+            current = "recomendaciones"
+            headings.append(f"{line.strip()} (dentro de otra sección) -> recomendaciones")
         sections.setdefault(current, []).append(line)
     return {k: "\n".join(v) for k, v in sections.items()}, headings
 
