@@ -1,0 +1,35 @@
+# Dependencias directas del proyecto (sin versión).
+# requirements.txt contiene las versiones exactas que se han probado.
+
+# Datos y modelos clásicos
+pandas
+numpy
+scikit-learn
+lightgbm
+iterative-stratification
+
+# Texto y transformers
+torch
+transformers
+sentence-transformers
+
+# XAI
+captum
+shap
+dice-ml
+
+# Extracción de PDFs y descarga
+pymupdf
+pdfplumber
+requests
+tqdm
+openpyxl
+
+# Etiquetado asistido por LLM
+anthropic
+python-dotenv
+
+# Visualización y notebooks
+matplotlib
+seaborn
+jupyter

@@ -1,0 +1,21 @@
+# Datos descargados y derivados (se regeneran con los scripts de src/data)
+data/raw/*
+data/interim/*
+data/processed/*
+!data/*/.gitkeep
+
+# Modelos entrenados
+models/*
+!models/.gitkeep
+
+# Entorno y cachés de Python
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Secretos (p. ej. clave de la API para el etiquetado asistido)
+.env
+
+# Sistema
+.DS_Store
