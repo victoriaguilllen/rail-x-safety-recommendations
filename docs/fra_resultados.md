@@ -89,6 +89,18 @@ Motivación: SHAP pone State Code y Reporting Railroad Code en el top-4, y el pu
 - **El peso del contexto en la explicación baja del 28 % al 6 %**, pero **la alineación de la explicación con la causa casi no cambia** (29 % → 31 %). El nuevo top-5 SHAP es Train Speed, Track Type, Maximum Speed, Equipment Type y Loaded Freight Cars: variables que describen el tipo de operación (patio frente a línea principal, mercancías frente a viajeros), no el mecanismo.
 - **Conclusión:** el modelo sin contexto es más defendible ante un stakeholder (no "culpa" a un estado o a un ferrocarril) por un coste pequeño. Sin embargo, el límite de lo que puede explicar un modelo honesto lo marcan las variables previas al accidente, no los atajos.
 
+## Estabilidad entre periodos de entrenamiento (`python -m src.xai.fra_stability`)
+
+LightGBM honesto entrenado en tres ventanas disjuntas (2011-2014: 7.318; 2015-2018: 8.224; 2019-2021: 5.931 accidentes) y comparado sobre la misma muestra de test:
+
+| Comparación | Spearman (50 variables) | Top-10 en común | Spearman por dominio |
+|---|---|---|---|
+| ventanas entre sí | 0,960-0,969 | 9/10 | 0,94-1,00 |
+| cada ventana frente al modelo completo | 0,957-0,965 | 8-9/10 | 0,94-1,00 |
+
+- **State Code** es la variable con más SHAP en las cuatro ventanas, seguida de Maximum Speed. El reparto por dominio también es estable (contexto 28-31 %, T y H ~21-24 % cada uno, S ~3 %).
+- **Lectura crítica:** la estabilidad es alta, pero el control de etiquetas barajadas ya daba Spearman 0,83 con el ranking real. Gran parte de lo estable es la *estructura* de las variables (continuas o de alta cardinalidad, útiles para particionar), no solo su señal. Estable no significa correcto: el atajo geográfico es igual de estable en todas las épocas.
+
 ## Pendiente
 
-- Estabilidad de SHAP entre folds o periodos temporales (más exigente que entre semillas).
+- Nada imprescindible. Opcional: agrupar variables correlacionadas (velocidades, conteos de vagones) para SHAP por grupos.

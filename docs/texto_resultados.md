@@ -10,6 +10,8 @@ python -m src.xai.text_global         # términos y atajos -> reports/text_basel
 python -m src.text.mask_shortcuts     # antes/después     -> reports/text_masking_before_after.csv
 python -m src.xai.text_sanity         # sanity checks     -> reports/text_sanity*.csv, text_deletion.png
 python -m src.xai.text_insights       # 7.2               -> reports/text_category_evolution.csv, text_gaps.csv...
+python -m src.text.compare_models     # IC95 bootstrap    -> reports/text_model_comparison.csv
+python -m src.text.temporal_shift     # cambio temporal   -> reports/text_temporal_shift.csv
 ```
 
 `src.xai.text_local.TextExplainer` (contribución por fragmento, IG, SHAP, informes similares) es una librería que usan el notebook de XAI y el caso Angrois.
@@ -56,6 +58,22 @@ Con este tamaño de test, diferencias de F1 por debajo de ~0,1 no son concluyent
 - **Resultado:** los atajos en el top-20 bajan de 11 a 0 y el rendimiento se mantiene (F1 test 0,395 → 0,407; OOF 0,670 → 0,668). Las explicaciones quedan más limpias sin coste, pero el modelo apenas dependía de esos atajos. Siguen en el top-20 algunos marcadores con contenido real (`num mm` en C1: medidas de vía).
 - **Modelo de embeddings** (`mask_shortcuts --embeddings`): IG sobre Angrois señala topónimos e identificadores (`Ourense`, `Coruña`, `B`, `5`) en el fragmento que más empuja C2, así que se repitió el experimento. Enmascarar **tiende a empeorar** el test (−0,075, IC95 [−0,155; 0,005]) y la CV queda igual. Enmascarar todos los números quita también contenido técnico legítimo (velocidades, medidas en mm, tolerancias). Decisión: enmascarar en el TF-IDF (explicaciones más limpias sin coste) y no en el modelo principal.
 - **Atajos que el enmascarado no quita:** términos de incidentes concretos (`jefa`, `silla`, `telefonema`, `acta semanal`). Es sobreajuste a casos particulares, coherente con el F1 de train de 0,9.
+
+## Acción sobre el cambio de distribución temporal (`python -m src.text.temporal_shift`)
+
+La XAI y los insights señalan que el problema principal del test temporal es el cambio de prevalencias. Se prueban correcciones sobre el modelo de embeddings (C = 0,003), ajustadas solo con train y validación:
+
+| Método | F1 val | **F1 test** | AUC test | Diferencia vs base (IC95) |
+|---|---|---|---|---|
+| Base (train 2006-2012, umbral 0,5) | 0,511 | **0,607** | 0,773 | |
+| Corrección de prior con la prevalencia de validación | 0,373 | 0,544 | 0,773 | −0,063 [−0,154; 0,053] |
+| Pesos de recencia (tau = 2 años) | 0,589 | 0,593 | 0,783 | −0,014 [−0,110; 0,097] |
+| Umbral por categoría elegido en validación | 0,647 | 0,618 | 0,773 | +0,011 [−0,088; 0,119] |
+| Recencia + umbrales | 0,677 | 0,606 | 0,783 | −0,001 [−0,093; 0,105] |
+| Reentrenar con train + val (2006-2015) | (dentro del entrenamiento) | **0,636** | **0,803** | +0,029 [−0,011; 0,069] |
+
+- **Las correcciones mejoran validación y no el test.** El cambio de distribución es continuo: la prevalencia de validación (2013-2015) está a medio camino entre train y test (C6: 0,04 → 0,22 → 0,51), así que lo calibrado en validación se queda corto. La corrección de prior incluso empeora: al imponer la prevalencia de 2013-2015, C7 deja de predecirse (F1 C7 = 0).
+- **Lo que mejor funciona es reentrenar con los informes más recientes** (+0,03 de F1, +0,03 de AUC), aunque con 49 informes de test no es significativo. Recomendación de uso para la AITAT: reentrenar el modelo periódicamente; el modelo final del repositorio ya se entrena con train + validación.
 
 ## Sanity checks y evaluación de las explicaciones (6.4)
 

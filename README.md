@@ -55,6 +55,7 @@ python -m src.xai.text_sanity --shap-convergence   # acuerdo IG-SHAP según el p
 python -m src.text.mask_shortcuts --embeddings     # enmascarado también en el modelo de embeddings
 python -m src.xai.text_insights       # evolución, recomendaciones recurrentes, huecos
 python -m src.text.compare_models     # IC95 bootstrap del test temporal
+python -m src.text.temporal_shift     # correcciones del cambio de distribución temporal
 ```
 
 Puente texto-tabla en FRA (fase 7, requiere el módulo A):
