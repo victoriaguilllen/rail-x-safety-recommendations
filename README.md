@@ -22,7 +22,27 @@ En macOS, LightGBM necesita OpenMP: `brew install libomp`.
 
 ## Datos
 
-Los datos **no se versionan**. Se descargan con los scripts de `src/data/` en `data/raw/` (instrucciones en cada fase).
+Los datos **no se versionan**. Se regeneran con:
+
+```bash
+python -m src.data.download_ciaf      # base ERAIL (Excel) + PDFs de la CIAF desde la ERA (~30 min, con pausas)
+python -m src.data.match_erail        # índice PDF <-> investigación ERAIL
+python -m src.data.extract_text       # texto limpio de cada PDF
+python -m src.data.segment            # secciones: hechos, análisis, causas, recomendaciones
+python -m src.data.inventory_pdfs     # calidad de los PDFs
+python -m src.data.download_fra       # FRA Form 54 (~250 MB)
+```
+
+Etiquetado (fase 2):
+
+```bash
+python -m src.labeling.make_sample    # muestra estratificada para anotación manual
+python -m src.labeling.llm_label --input data/processed/to_annotate.csv   # requiere ANTHROPIC_API_KEY
+python -m src.labeling.llm_label --all
+python -m src.labeling.agreement      # kappa y labels.csv
+```
+
+Documentación técnica: [`docs/datos.md`](docs/datos.md) (fuentes y hallazgos), [`docs/fra_variables.md`](docs/fra_variables.md) (fuga en FRA), [`docs/guia_etiquetado.md`](docs/guia_etiquetado.md).
 
 ## Estructura
 
@@ -38,12 +58,14 @@ models/      modelos entrenados (no versionado)
 ## Estado
 
 - [x] Fase 0. Preparación del repositorio
-- [ ] Fase 1. Viabilidad del corpus CIAF
+- [ ] Fase 1. Viabilidad del corpus CIAF (en curso: descarga, extracción y segmentación)
+- [ ] Fase 2. Etiquetado (preparado: guía en borrador, muestra, scripts)
 
 ## Referencias
 
 ### Datos
-- Informes finales de la CIAF, alojados por la European Union Agency for Railways (ERA): https://www.era.europa.eu/
+- Informes finales de la CIAF, alojados por la European Union Agency for Railways (ERA): https://www.era.europa.eu/era-folder/es-investigations
+- Base de datos ERAIL (investigaciones y recomendaciones de seguridad de los organismos nacionales de investigación), exportación en Excel de la ERA: https://www.era.europa.eu/era-folder/accident-investigation
 - FRA, *Rail Equipment Accident/Incident Data (Form 54)*, data.transportation.gov (dominio público): https://data.transportation.gov/d/85tf-25kj
 
 ### Software
