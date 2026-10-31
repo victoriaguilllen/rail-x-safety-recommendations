@@ -24,6 +24,7 @@ pdfplumber
 requests
 tqdm
 openpyxl
+pyarrow
 
 # Etiquetado asistido por LLM
 anthropic

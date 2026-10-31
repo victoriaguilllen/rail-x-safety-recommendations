@@ -1,0 +1,89 @@
+,shap_con_fuga
+Accident Type,0.4626300990433331
+First Car Position,0.28199418991166847
+Reporting Railroad Code,0.2720531188486062
+State Code,0.2552723130388196
+has Causing Car Initials,0.2492221563231369
+Derailed Loaded Freight Cars,0.16382791838985666
+Positive Drug Tests,0.147205382296173
+Maximum Speed,0.14666318298376677
+Causing Car Position,0.14552764888726974
+Accident Year,0.13737061270182108
+Track Damage Cost,0.13448672505031461
+Track Type,0.12999074972331565
+Equipment Type,0.11878597104422291
+Train Speed,0.10806171850424502
+has Grade Crossing ID,0.1028929779318922
+Equipment Damage Cost,0.09285765273330181
+Loaded Freight Cars,0.08820344669646046
+Total Damage Cost,0.08613745404587249
+Derailed Empty Freight Cars,0.07468165995300136
+Positive Alcohol Tests,0.0686459184178025
+Track Density,0.06809081201784901
+Day,0.06472674460748071
+Temperature,0.0635213250575831
+Empty Freight Cars,0.061455317125630377
+Track Class,0.06077388193626647
+Minutes Engineers On Duty,0.059876084275618906
+Gross Tonnage,0.05960982508924745
+Remote Control Locomotive,0.05870421488733343
+Hours Engineers On Duty,0.057754402958832204
+First Car Loaded,0.055635930383856495
+Hour,0.05444860493512137
+Hours Conductors On Duty,0.052660954807679565
+Recorded Estimated Speed,0.04722423202322935
+Accident Month,0.042593839654286626
+Train Direction,0.04197109099637073
+Head End Locomotives,0.04045267485228155
+Causing Car Loaded,0.04029104409960417
+Minutes Conductors On Duty,0.03997341226308934
+Weather Condition,0.03740523219030394
+Hazmat Cars,0.03408803361422348
+Method of Operation,0.03340669199890951
+Derailed Head End Locomotives,0.03140223713325547
+Signalization,0.02864847621809594
+District,0.02761736132724669
+Brakemen On Duty,0.026967231481167326
+Conductors On Duty,0.02691965443940644
+Reporting Railroad Class,0.02485835892640618
+Reporting Railroad Short Line,0.020567713447784353
+Visibility,0.01920303674602067
+Engineers On Duty,0.018152476106386303
+Reporting Railroad Freight,0.016683627014588708
+Total Persons Injured,0.014142233220761755
+Hazmat Cars Damaged,0.013525863389135336
+Equipment Attended,0.01341418602260026
+Reporting Railroad Passenger,0.011262650757863904
+Reporting Railroad Switching Terminal,0.010328379655317547
+Passengers Transported,0.010229605908710864
+Loaded Passenger Cars,0.00844620670549665
+has First Car Initials,0.006904758996053914
+Rear End Remote Locomotives,0.006224378663356266
+Reporting Railroad Tourist,0.005234096339205905
+Reporting Railroad Commuter,0.004777371819607851
+Reporting Railroad Injuries for 55a,0.003497834793344119
+Empty Passenger Cars,0.0024097492253677337
+Firemen On Duty,0.002130309331334476
+Total Injured Form 54,0.0018851716516499757
+Rear End Manual Locomotives,0.0011711667243143856
+Derailed Empty Passenger Cars,0.0005941232222614441
+Others Injured,0.0003076712432522266
+Mid Train Remote Locomotives,0.0002657622601747668
+Railroad Employees Injured,4.654011073134649e-05
+Mid Train Manual Locomotives,0.0
+Derailed Cabooses,0.0
+Cabooses,0.0
+Derailed Mid Train Manual Locomotives,0.0
+Derailed Mid Train Remote Locomotives,0.0
+Derailed Rear End Manual Locomotives,0.0
+Derailed Rear End Remote Locomotives,0.0
+Derailed Loaded Passenger Cars,0.0
+Hazmat Released Cars,0.0
+Total Killed Form 54,0.0
+Persons Evacuated,0.0
+Railroad Employees Killed,0.0
+Passengers Killed,0.0
+Passengers Injured,0.0
+Others Killed,0.0
+Reporting Railroad Fatalities for 55a,0.0
+Total Persons Killed,0.0

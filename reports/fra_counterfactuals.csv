@@ -1,0 +1,10 @@
+case,p_T_original,cf,p_T_cf,cambios
+20202,0.79,0,0.45,Track Class: X -> 3; Equipment Type: Yard/switching -> Cut of cars
+20202,0.79,1,0.46,Equipment Type: Yard/switching -> Single Car; Hour: 12 -> 2.0
+20202,0.79,2,0.48,Signalization: Not Signaled -> Signaled; Equipment Type: Yard/switching -> Single Car
+26532,0.84,0,0.48,Equipment Type: Freight Train -> Single Car; Hour: 17 -> 11.0
+26532,0.84,1,0.44,Method of Operation: Other Than Main Track -> Signal Indication; Equipment Type: Freight Train -> Single Car
+26532,0.84,2,0.5,Signalization: Not Signaled -> Signaled; Equipment Type: Freight Train -> Maint./inspect Car
+3505,0.88,0,0.45,Track Class: 1 -> 8; Equipment Type: Freight Train -> Maint./inspect Car
+3505,0.88,1,0.34,Train Speed: 10.0 -> 80.0; Equipment Type: Freight Train -> Maint./inspect Car
+3505,0.88,2,0.4,Train Speed: 10.0 -> 84.3; Equipment Type: Freight Train -> Spec. MoW Equip.

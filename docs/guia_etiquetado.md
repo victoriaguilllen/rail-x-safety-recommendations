@@ -1,6 +1,6 @@
 # Guía de etiquetado de recomendaciones de seguridad
 
-> **BORRADOR, pendiente de validar.** Revisa definiciones y ejemplos antes de empezar a anotar. Tras anotar unas 20 recomendaciones, revisa los casos dudosos y ajusta la guía. Cualquier cambio posterior obliga a revisar lo ya anotado.
+> **Versión 1 (31/10/2026).** Usada para el etiquetado asistido por LLM. Revisa definiciones y ejemplos antes de anotar la muestra manual. Tras anotar unas 20 recomendaciones, revisa los casos dudosos y ajusta la guía. Cualquier cambio posterior obliga a revisar lo ya anotado.
 
 La misma guía se usa para la anotación manual y para el etiquetado asistido con LLM (sección 4.3 de la especificación), así que debe ser autocontenida.
 
@@ -90,8 +90,8 @@ El texto no es una recomendación: *"no recommendations are made"* (ES-485/1), u
 - **Angrois (ES-2566) se anota a mano** aunque no entre en el entrenamiento.
 - El LLM etiqueta **también** la muestra manual, sin ver tus etiquetas, para calcular el kappa de Cohen por categoría.
 
-## 6. Preguntas abiertas para revisar
+## 6. Decisiones tomadas (revisables)
 
-- ¿Fusionar C3 (material rodante) si hay pocos ejemplos? Hay que contar tras el etiquetado.
-- ¿Separar "intrusos/público" de "pasos a nivel" dentro de C7? En los informes de 2006-2009 hay muchos arrollamientos de personas.
-- ¿Electrificación en C1 (propuesta) o como categoría propia?
+- **C3 (material rodante):** se mantiene; tras el etiquetado se cuenta y, si hay menos de 15 informes, se fusiona (sección 4.2 de la especificación).
+- **C7:** una sola categoría para pasos a nivel e intrusos/público. Separarla dejaría dos clases pequeñas y ambas comparten el actor (terceros ajenos al ferrocarril).
+- **Electrificación:** dentro de C1 (infraestructura fija). Hay muy pocas recomendaciones de este tipo.
