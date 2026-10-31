@@ -16,11 +16,14 @@ B. Nivel token (Integrated Gradients) sobre una muestra de fragmentos:
    5. IG frente a SHAP (Spearman y solapamiento del top-10).
    6. Fidelidad por token: borrar los k tokens con más IG frente a k al azar y medir la caída de f_k.
 
+   7. Convergencia de SHAP: acuerdo IG-SHAP con 500, 2000 y 6000 evaluaciones (--shap-convergence).
+
 Uso:
     python -m src.xai.text_sanity            # todo (la parte B tarda ~10-15 min en CPU)
+    python -m src.xai.text_sanity --shap-convergence
     python -m src.xai.text_sanity --skip-tokens
 
-Salidas: reports/text_sanity.csv, reports/text_sanity_tokens.csv, reports/text_counterfactual_chunks.csv,
+Salidas: reports/text_sanity.csv, reports/text_sanity_tokens.csv, reports/text_ig_shap_convergence.csv, reports/text_counterfactual_chunks.csv,
          reports/figures/text_deletion.png
 """
 
@@ -45,6 +48,7 @@ FRACTIONS = np.linspace(0, 0.5, 11)  # fracción de fragmentos eliminados
 N_RANDOM = 20                         # repeticiones del borrado aleatorio
 N_TOKEN_SAMPLES = 8
 IG_STEPS = 150
+SHAP_BUDGETS = (500, 2000, 6000)
 
 
 def linear_params(pipe) -> tuple[np.ndarray, np.ndarray]:
@@ -190,6 +194,22 @@ def token_checks(ex: TextExplainer, docs: list[int], rng) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def shap_convergence(ex: TextExplainer, tokens: pd.DataFrame) -> pd.DataFrame:
+    """Acuerdo IG-SHAP según el presupuesto de SHAP, en los mismos fragmentos de token_checks.
+
+    El explicador de SHAP para texto (particiones) con pocas evaluaciones asigna el mismo valor a grupos de
+    tokens. Si el acuerdo con IG sube con max_evals, parte del desacuerdo se debe a la aproximación de SHAP.
+    """
+    rows = []
+    for r in tokens.itertuples():
+        text = ex.chunk_contributions(r.occurrence_id).sort_values(r.cat, ascending=False)["texto"].iloc[0]
+        for me in SHAP_BUDGETS:
+            cmp = ex.ig_vs_shap(text, r.cat, n_steps=IG_STEPS, max_evals=me)
+            rows.append({"occurrence_id": r.occurrence_id, "cat": r.cat, "max_evals": me, **cmp})
+            print(f"  {r.occurrence_id} max_evals={me}: rho={cmp['spearman']:.2f} unique={cmp['shap_unique']}/{cmp['n_tokens']}")
+    return pd.DataFrame(rows)
+
+
 def plot_deletion(curves: pd.DataFrame) -> None:
     g = curves.groupby("frac")[["top", "random"]].mean()
     fig, ax = plt.subplots(figsize=(5, 3.5))
@@ -207,11 +227,18 @@ def plot_deletion(curves: pd.DataFrame) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-tokens", action="store_true")
+    parser.add_argument("--shap-convergence", action="store_true",
+                        help="Solo el estudio IG-SHAP por presupuesto (usa text_sanity_tokens.csv; ~40 min)")
     args = parser.parse_args()
     set_seed()
     rng = np.random.default_rng(SEED)
 
     ex = TextExplainer()
+    if args.shap_convergence:
+        conv = shap_convergence(ex, pd.read_csv("reports/text_sanity_tokens.csv"))
+        conv.to_csv("reports/text_ig_shap_convergence.csv", index=False)
+        print(conv.groupby("max_evals")[["spearman", "top10_overlap", "shap_unique", "n_tokens"]].mean().round(2))
+        return
     bundle = joblib.load("models/text_embeddings.joblib")
     W, b = linear_params(bundle["model"])
     keep = (ex.data["occurrence_id"] != ANGROIS).values

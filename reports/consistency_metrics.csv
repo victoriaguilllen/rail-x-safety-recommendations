@@ -1,0 +1,18 @@
+lexico,metrica,valor,control_permutado
+códigos FRA,mismo dominio principal (%),28.347578347578345,25.112179487179485
+códigos FRA,spearman medio entre dominios,0.04217531303504428,0.05429436240883726
+códigos FRA,"dominio principal = familia real, tabular (%)",29.433333333333334,20.968333333333334
+códigos FRA,"dominio principal = familia real, texto (%)",65.20655270655271,23.415242165242166
+códigos FRA,registros con evidencia en el léxico (%),93.60000000000001,93.6
+códigos FRA,peso de términos sin dominio en texto (% |contrib|),78.14742393206198,78.14742393206197
+manual,mismo dominio principal (%),30.386740331491712,21.01657458563536
+manual,spearman medio entre dominios,0.10591132403464029,0.001396874440611549
+manual,"dominio principal = familia real, tabular (%)",29.433333333333334,21.950000000000003
+manual,"dominio principal = familia real, texto (%)",69.90791896869246,21.14548802946593
+manual,registros con evidencia en el léxico (%),90.5,90.5
+manual,peso de términos sin dominio en texto (% |contrib|),81.26330510440755,81.26330510440758
+-,f1_macro_test tabular (LightGBM honesto),0.440722021321079,
+-,"f1_macro_test texto (narrativa, TF-IDF + LR)",0.7217146797169764,
+-,roc_auc_test tabular (LightGBM honesto),0.7944267679332662,
+-,"roc_auc_test texto (narrativa, TF-IDF + LR)",0.944978272935216,
+-,peso del contexto en tabular (% |SHAP|),27.812986968488616,

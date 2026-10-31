@@ -55,7 +55,7 @@ def _text_key(occurrence_id: str, text: str) -> str:
     return f"{occurrence_id}:{hashlib.sha1(text.encode()).hexdigest()[:12]}"
 
 
-def encode_corpus(data: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, list[str]]:
+def encode_corpus(data: pd.DataFrame, cache_path: Path = CACHE) -> tuple[np.ndarray, np.ndarray, list[str]]:
     """Embeddings de todos los fragmentos; devuelve (embeddings, id de informe por fragmento, textos).
 
     Caché incremental por informe (clave = occurrence_id + hash del texto): si el corpus crece o el proceso
@@ -63,8 +63,8 @@ def encode_corpus(data: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, list[str]
     cada tanda para no acumular memoria (un corte por falta de memoria mató la versión anterior).
     """
     cache: dict[str, np.ndarray] = {}
-    if CACHE.exists():
-        cached = np.load(CACHE, allow_pickle=True)
+    if cache_path.exists():
+        cached = np.load(cache_path, allow_pickle=True)
         if "keys" in cached:
             cache = dict(zip(cached["keys"], cached["per_doc"]))
 
@@ -82,7 +82,7 @@ def encode_corpus(data: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, list[str]
                     cache[keys[i]] = encoder.encode(parts, batch_size=8, normalize_embeddings=True)
             if device == "mps":
                 torch.mps.empty_cache()
-            _save_cache(cache)
+            _save_cache(cache, cache_path)
             print(f"  codificados {min(start + DOCS_PER_SAVE, len(todo))}/{len(todo)} informes nuevos")
 
     chunks, doc_index, emb = [], [], []
@@ -94,13 +94,13 @@ def encode_corpus(data: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, list[str]
     return np.vstack(emb), np.array(doc_index), chunks
 
 
-def _save_cache(cache: dict[str, np.ndarray]) -> None:
+def _save_cache(cache: dict[str, np.ndarray], cache_path: Path) -> None:
     keys = list(cache)
     per_doc = np.empty(len(keys), dtype=object)
     per_doc[:] = [cache[k] for k in keys]
-    tmp = CACHE.with_suffix(".tmp.npz")
+    tmp = cache_path.with_suffix(".tmp.npz")
     np.savez(tmp, keys=np.array(keys), per_doc=per_doc)
-    tmp.replace(CACHE)
+    tmp.replace(cache_path)
 
 
 def doc_vectors(emb: np.ndarray, doc_index: np.ndarray, n_docs: int) -> np.ndarray:
@@ -112,15 +112,8 @@ def make_model(C: float):
         LogisticRegression(C=C, class_weight="balanced", max_iter=5000)))
 
 
-def main() -> None:
-    set_seed()
-    full = pd.read_parquet(DATA)
-    emb, doc_index, _ = encode_corpus(full)
-    X_all = doc_vectors(emb, doc_index, len(full))
-    print(f"{len(emb)} fragmentos de {len(full)} informes; vectores {X_all.shape}")
-
-    keep = (full["occurrence_id"] != ANGROIS).values
-    data, X = full[keep].reset_index(drop=True), X_all[keep]
+def evaluate(X: np.ndarray, data: pd.DataFrame) -> tuple[list[dict], list[dict], np.ndarray, float]:
+    """Protocolo completo: C por CV en train+val, split temporal y CV out-of-fold (5 folds)."""
     parts = temporal_split(data)
     idx = {name: part.index.values for name, part in parts.items()}
     Y = data[CATEGORIES].values
@@ -145,6 +138,19 @@ def main() -> None:
     summary, auc = metrics(Y, oof)
     rows.append({"evaluacion": "cv", "split": "out-of-fold", "n": len(Y), **summary})
     auc_rows.append({"evaluacion": "cv", "split": "out-of-fold", **auc})
+    return rows, auc_rows, oof, best_C
+
+
+def main() -> None:
+    set_seed()
+    full = pd.read_parquet(DATA)
+    emb, doc_index, _ = encode_corpus(full)
+    X_all = doc_vectors(emb, doc_index, len(full))
+    print(f"{len(emb)} fragmentos de {len(full)} informes; vectores {X_all.shape}")
+
+    keep = (full["occurrence_id"] != ANGROIS).values
+    data, X = full[keep].reset_index(drop=True), X_all[keep]
+    rows, auc_rows, oof, best_C = evaluate(X, data)
 
     out = pd.DataFrame(rows)
     out.to_csv("reports/text_embeddings_metrics.csv", index=False)
@@ -153,6 +159,9 @@ def main() -> None:
     print(out.round(3).to_string(index=False))
     print(pd.DataFrame(auc_rows).round(2).to_string(index=False))
 
+    parts = temporal_split(data)
+    trval = np.concatenate([parts["train"].index.values, parts["val"].index.values])
+    Y = data[CATEGORIES].values
     joblib.dump({"model": make_model(best_C).fit(X[trval], Y[trval]), "encoder": ENCODER,
                  "chunk_words": CHUNK_WORDS, "C": best_C}, "models/text_embeddings.joblib")
 

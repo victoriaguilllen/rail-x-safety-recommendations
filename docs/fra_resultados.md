@@ -75,7 +75,20 @@ Lectura:
 - **Poco realistas o no accionables:** subir un mercancías de 10 a 80 mph, o cambiar el tipo de equipo (es la naturaleza del movimiento, no una condición modificable). El método aleatorio de DiCE no impone plausibilidad. Con datos observacionales, el contrafactual describe **la frontera del modelo, no una intervención causal**: "si fuera vía de clase 3, el modelo no diría T" no significa que mejorar la vía hubiera evitado el accidente.
 - Casi todos los contrafactuales cambian el tipo de equipo: es una de las variables con más peso.
 
+## Antes/después: quitar variables de contexto (`python -m src.tabular.remove_context`)
+
+Motivación: SHAP pone State Code y Reporting Railroad Code en el top-4, y el puente texto-tabla (`docs/consistencia_resultados.md`) muestra que en los desacuerdos el tabular se apoya en contexto. Se reentrena el LightGBM honesto (misma configuración, early stopping en validación). La alineación se mide con la misma muestra y el mismo método que el puente.
+
+| Variante | Variables | F1 val | **F1 test** | Diferencia test (IC95 bootstrap pareado) | Dominio SHAP principal = familia real | Peso del contexto en \|SHAP\| |
+|---|---|---|---|---|---|---|
+| Honesto (todas) | 50 | 0,443 | **0,441** | | 29,4 % | 27,8 % |
+| Sin estado/ferrocarril | 40 | 0,421 | **0,412** | −0,029 [−0,044; −0,012] | 30,8 % | 14,0 % |
+| Sin estado/ferrocarril/calendario | 37 | 0,410 | **0,428** | −0,013 [−0,028; 0,006] | 30,8 % | 6,0 % |
+
+- Las variables de contexto tienen algo de señal real: quitar estado y ferrocarril cuesta unos 3 puntos, significativo. Puede ser señal legítima (cada red tiene un tráfico distinto) o diferencias de criterio entre ferrocarriles al asignar la causa. Quitar también el calendario deja la pérdida en −1,3 puntos, sin significación.
+- **El peso del contexto en la explicación baja del 28 % al 6 %**, pero **la alineación de la explicación con la causa casi no cambia** (29 % → 31 %). El nuevo top-5 SHAP es Train Speed, Track Type, Maximum Speed, Equipment Type y Loaded Freight Cars: variables que describen el tipo de operación (patio frente a línea principal, mercancías frente a viajeros), no el mecanismo.
+- **Conclusión:** el modelo sin contexto es más defendible ante un stakeholder (no "culpa" a un estado o a un ferrocarril) por un coste pequeño. Sin embargo, el límite de lo que puede explicar un modelo honesto lo marcan las variables previas al accidente, no los atajos.
+
 ## Pendiente
 
-- Experimento antes/después quitando State Code y Reporting Railroad Code (validación: 0,443 → 0,433 solo con el ferrocarril).
-- Estabilidad entre periodos temporales.
+- Estabilidad de SHAP entre folds o periodos temporales (más exigente que entre semillas).

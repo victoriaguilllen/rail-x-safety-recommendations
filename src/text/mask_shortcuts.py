@@ -5,15 +5,23 @@ contexto del informe (años, PK, identificadores de señal, operadores, lugares)
 marcadores genéricos y se repite exactamente el mismo protocolo (C por CV en train+val, split temporal,
 CV out-of-fold) para comparar antes/después.
 
+Con --embeddings repite el experimento con el modelo principal (e5 + LR). Integrated Gradients sobre Angrois
+mostró que este modelo también se apoya en topónimos e identificadores (notebooks/05_angrois.ipynb).
+El texto enmascarado se codifica en una caché aparte (~10 min la primera vez).
+
 Uso:
     python -m src.text.mask_shortcuts
+    python -m src.text.mask_shortcuts --embeddings
 
 Salidas:
     reports/text_masking_before_after.csv
     reports/text_masked_top_terms.csv
+    reports/text_masking_embeddings_before_after.csv   (con --embeddings)
 """
 
+import argparse
 import re
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -83,8 +91,34 @@ def top_terms(model) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def embeddings_before_after() -> None:
+    from src.text.train_baseline import ANGROIS, DATA
+    from src.text.train_embeddings import doc_vectors, encode_corpus
+    from src.text.train_embeddings import evaluate as evaluate_emb
+
+    full = pd.read_parquet(DATA)
+    keep = (full["occurrence_id"] != ANGROIS).values
+    rows = []
+    for label, frame, cache in [("original", full, None),
+                                ("enmascarado", full.assign(text=full["text"].map(mask)),
+                                 Path("data/interim/chunk_embeddings_masked.npz"))]:
+        emb, doc_index, _ = encode_corpus(frame, cache) if cache else encode_corpus(frame)
+        X = doc_vectors(emb, doc_index, len(frame))[keep]
+        r, _, _, best_C = evaluate_emb(X, frame[keep].reset_index(drop=True))
+        rows += [{"texto": label, "C": best_C, **x} for x in r if not x["split"].startswith("train_fold")]
+    out = pd.DataFrame(rows)
+    out.to_csv("reports/text_masking_embeddings_before_after.csv", index=False)
+    print(out.round(3).to_string(index=False))
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--embeddings", action="store_true")
+    args = parser.parse_args()
     set_seed()
+    if args.embeddings:
+        embeddings_before_after()
+        return
     data = load()
     masked = data.assign(text=data["text"].map(mask))
     print("Ejemplo:", masked["text"].iloc[100][:300].replace("\n", " "))

@@ -106,14 +106,14 @@ class TextExplainer:
         sv = explainer([text], max_evals=max_evals, silent=True)
         return pd.DataFrame({"token": sv.data[0], "shap": sv.values[0]})
 
-    def ig_vs_shap(self, text: str, category: str) -> dict:
+    def ig_vs_shap(self, text: str, category: str, n_steps: int = 150, max_evals: int = 500) -> dict:
         """Compara IG y SHAP token a token (mismo tokenizador; se alinean por posición).
 
         IG se calcula sobre "passage: <texto>" y SHAP enmascara solo <texto>: se descartan los tokens
         especiales y los del prefijo (su número se calcula, no se supone) para que las posiciones coincidan.
         """
-        ig = self.integrated_gradients(text, category)
-        sh = self.shap_tokens(text, category)
+        ig = self.integrated_gradients(text, category, n_steps=n_steps)
+        sh = self.shap_tokens(text, category, max_evals=max_evals)
         n_prefix = len(self.tokenizer("passage:", add_special_tokens=False)["input_ids"])
         ig_vals = ig.loc[~ig["token"].isin(self.tokenizer.all_special_tokens), "ig"].values[n_prefix:]
         sh_vals = sh.loc[sh["token"] != "", "shap"].values
@@ -122,6 +122,7 @@ class TextExplainer:
         ig_vals, sh_vals = ig_vals[:n], sh_vals[:n]
         top_ig, top_sh = set(np.argsort(-ig_vals)[:10]), set(np.argsort(-sh_vals)[:10])
         return {"spearman": spearmanr(ig_vals, sh_vals)[0], "top10_overlap": len(top_ig & top_sh),
+                "shap_unique": len(np.unique(np.round(sh_vals, 6))),  # pocos valores distintos = SHAP poco resuelto
                 "n_tokens": n, "len_mismatch": len_mismatch,
                 "ig_delta": ig.attrs["convergence_delta"]}
 

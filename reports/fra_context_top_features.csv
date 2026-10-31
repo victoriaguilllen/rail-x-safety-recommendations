@@ -1,0 +1,31 @@
+variante,rank,variable,shap
+honesto (todas),1,State Code,0.26079669289925356
+honesto (todas),2,Maximum Speed,0.22412327120544273
+honesto (todas),3,Train Speed,0.19708345748388426
+honesto (todas),4,Reporting Railroad Code,0.18248401800499123
+honesto (todas),5,Track Type,0.17847206732602794
+honesto (todas),6,Equipment Type,0.17394696914160643
+honesto (todas),7,Accident Year,0.1457759182165832
+honesto (todas),8,Loaded Freight Cars,0.13364683239582104
+honesto (todas),9,Empty Freight Cars,0.10274579581026205
+honesto (todas),10,Track Class,0.0987036095053793
+sin estado/ferrocarril,1,Train Speed,0.23509555239880223
+sin estado/ferrocarril,2,Maximum Speed,0.2172619734606274
+sin estado/ferrocarril,3,Track Type,0.2025984603867203
+sin estado/ferrocarril,4,Equipment Type,0.19533234331655583
+sin estado/ferrocarril,5,Accident Year,0.1534556725878598
+sin estado/ferrocarril,6,Loaded Freight Cars,0.13278754119269548
+sin estado/ferrocarril,7,Empty Freight Cars,0.12387036039494972
+sin estado/ferrocarril,8,Track Density,0.11643112287821426
+sin estado/ferrocarril,9,Track Class,0.11513740431042242
+sin estado/ferrocarril,10,Gross Tonnage,0.11196987264545816
+sin estado/ferrocarril/calendario,1,Train Speed,0.24354568583012917
+sin estado/ferrocarril/calendario,2,Track Type,0.22547037006993134
+sin estado/ferrocarril/calendario,3,Maximum Speed,0.22180668844111406
+sin estado/ferrocarril/calendario,4,Equipment Type,0.1932738996448664
+sin estado/ferrocarril/calendario,5,Loaded Freight Cars,0.1460984015326139
+sin estado/ferrocarril/calendario,6,Track Density,0.13518999326384853
+sin estado/ferrocarril/calendario,7,Gross Tonnage,0.13234288051680523
+sin estado/ferrocarril/calendario,8,Empty Freight Cars,0.13201083056319726
+sin estado/ferrocarril/calendario,9,Temperature,0.12102189480289575
+sin estado/ferrocarril/calendario,10,Track Class,0.11635303200310547

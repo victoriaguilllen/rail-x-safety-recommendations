@@ -51,10 +51,19 @@ python -m src.text.train_embeddings   # embeddings e5 de fragmentos + regresión
 python -m src.xai.text_global         # términos con más peso y atajos
 python -m src.text.mask_shortcuts     # enmascarar atajos y reentrenar (antes/después)
 python -m src.xai.text_sanity         # fidelidad, randomización, estabilidad, IG vs SHAP (~15 min)
+python -m src.xai.text_sanity --shap-convergence   # acuerdo IG-SHAP según el presupuesto de SHAP (~40 min)
+python -m src.text.mask_shortcuts --embeddings     # enmascarado también en el modelo de embeddings
 python -m src.xai.text_insights       # evolución, recomendaciones recurrentes, huecos
+python -m src.text.compare_models     # IC95 bootstrap del test temporal
 ```
 
-Documentación técnica: [`docs/datos.md`](docs/datos.md) (fuentes y hallazgos), [`docs/fra_variables.md`](docs/fra_variables.md) (fuga en FRA), [`docs/guia_etiquetado.md`](docs/guia_etiquetado.md), [`docs/fra_resultados.md`](docs/fra_resultados.md), [`docs/texto_resultados.md`](docs/texto_resultados.md).
+Puente texto-tabla en FRA (fase 7, requiere el módulo A):
+
+```bash
+python -m src.xai.consistency         # acuerdo entre explicaciones TreeSHAP (tabla) y LR (narrativa)
+```
+
+Documentación técnica: [`docs/datos.md`](docs/datos.md) (fuentes y hallazgos), [`docs/fra_variables.md`](docs/fra_variables.md) (fuga en FRA), [`docs/guia_etiquetado.md`](docs/guia_etiquetado.md), [`docs/fra_resultados.md`](docs/fra_resultados.md), [`docs/texto_resultados.md`](docs/texto_resultados.md), [`docs/consistencia_resultados.md`](docs/consistencia_resultados.md).
 
 ## Estructura
 
@@ -70,8 +79,14 @@ models/      modelos entrenados (no versionado)
 ## Estado
 
 - [x] Fase 0. Preparación del repositorio
-- [ ] Fase 1. Viabilidad del corpus CIAF (en curso: descarga, extracción y segmentación)
-- [ ] Fase 2. Etiquetado (preparado: guía en borrador, muestra, scripts)
+- [x] Fase 1. Viabilidad del corpus CIAF: 376 PDFs, 299 informes con texto y recomendaciones ([`docs/datos.md`](docs/datos.md))
+- [ ] Fase 2. Etiquetado: etiquetas LLM completas; **falta la anotación manual** de `data/processed/to_annotate.csv` para el kappa
+- [x] Fase 3. Módulo B, modelos: TF-IDF (F1 test 0,40) y embeddings e5 (F1 test 0,61) ([`notebooks/02_modelo_texto.ipynb`](notebooks/02_modelo_texto.ipynb))
+- [x] Fase 4. Módulo B, XAI: global, local, sanity checks, enmascarado de atajos, huecos ([`notebooks/03_xai_texto.ipynb`](notebooks/03_xai_texto.ipynb))
+- [x] Fase 5. Caso Angrois ([`notebooks/05_angrois.ipynb`](notebooks/05_angrois.ipynb))
+- [x] Fase 6. Módulo A, FRA ([`docs/fra_resultados.md`](docs/fra_resultados.md)); falta el notebook `04_fra_tabular.ipynb`
+- [x] Fase 7. Puente: consistencia entre modalidades ([`notebooks/06_consistencia.ipynb`](notebooks/06_consistencia.ipynb), [`docs/consistencia_resultados.md`](docs/consistencia_resultados.md))
+- [ ] Fase 8. Cierre
 
 ## Referencias
 
