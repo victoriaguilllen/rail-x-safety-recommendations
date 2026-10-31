@@ -109,11 +109,11 @@ Ficheros especiales:
 
 ## 5. Pendiente
 
-- [ ] Completar la descarga y verificar los PDFs (sección 6).
-- [ ] Ver qué son los `RS-*.pdf`.
-- [ ] Resolver los 8 ambiguos y deduplicar.
+- [x] Completar la descarga y verificar los PDFs (sección 6): 376/376 descargados el 31/10/2026.
+- [x] Ver qué son los `RS-*.pdf`: resoluciones del Pleno de la CIAF que solo aprueban recomendaciones (sin hechos ni análisis); se excluyen del dataset en `build_dataset.py`.
+- [x] Deduplicar: `build_dataset.py` elige un PDF por investigación (informe final, en español, el más largo). Los 8 ambiguos quedan fuera.
 - [ ] Contrastar con el listado del Ministerio cuántos informes faltan en la ERA, sobre todo desde 2018 (requiere navegador).
-- [ ] Decidir si se amplía con RAIB (Reino Unido: 370 investigaciones y 1.602 recomendaciones en ERAIL, en inglés).
+- [x] Ampliación con RAIB: **no hace falta**. Hay 299 informes CIAF con texto y etiquetas, por encima del umbral de ~150 de la fase 1.
 
 ## 6. Calidad de los PDFs
 

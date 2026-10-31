@@ -88,7 +88,7 @@ models/      modelos entrenados (no versionado)
 - [x] Fase 3. Módulo B, modelos: TF-IDF (F1 test 0,40) y embeddings e5 (F1 test 0,61) ([`notebooks/02_modelo_texto.ipynb`](notebooks/02_modelo_texto.ipynb))
 - [x] Fase 4. Módulo B, XAI: global, local, sanity checks, enmascarado de atajos, huecos ([`notebooks/03_xai_texto.ipynb`](notebooks/03_xai_texto.ipynb))
 - [x] Fase 5. Caso Angrois ([`notebooks/05_angrois.ipynb`](notebooks/05_angrois.ipynb))
-- [x] Fase 6. Módulo A, FRA ([`docs/fra_resultados.md`](docs/fra_resultados.md)); falta el notebook `04_fra_tabular.ipynb`
+- [x] Fase 6. Módulo A, FRA ([`notebooks/04_fra_tabular.ipynb`](notebooks/04_fra_tabular.ipynb), [`docs/fra_resultados.md`](docs/fra_resultados.md))
 - [x] Fase 7. Puente: consistencia entre modalidades ([`notebooks/06_consistencia.ipynb`](notebooks/06_consistencia.ipynb), [`docs/consistencia_resultados.md`](docs/consistencia_resultados.md))
 - [ ] Fase 8. Cierre
 
