@@ -7,6 +7,9 @@ python -m src.text.build_dataset      # texto + etiquetas -> data/processed/text
 python -m src.text.train_baseline     # TF-IDF + LR       -> reports/text_baseline_*.csv
 python -m src.text.train_embeddings   # e5 + LR           -> reports/text_embeddings_*.csv
 python -m src.xai.text_global         # términos y atajos -> reports/text_baseline_top_terms.csv
+python -m src.text.mask_shortcuts     # antes/después     -> reports/text_masking_before_after.csv
+python -m src.xai.text_sanity         # sanity checks     -> reports/text_sanity*.csv, text_deletion.png
+python -m src.xai.text_insights       # 7.2               -> reports/text_category_evolution.csv, text_gaps.csv...
 ```
 
 `src.xai.text_local.TextExplainer` (contribución por fragmento, IG, SHAP, informes similares) es una librería que usan el notebook de XAI y el caso Angrois.
@@ -14,6 +17,8 @@ python -m src.xai.text_global         # términos y atajos -> reports/text_basel
 ## Datos y split
 
 - 376 PDFs descargados de la ERA; 299 informes con texto utilizable y etiquetas (C1-C7). Se excluyen las resoluciones `RS-*` del Pleno, que solo contienen recomendaciones. Angrois (ES-2566) queda fuera del entrenamiento y se reserva para el caso de estudio.
+- Entrada del modelo: resumen, hechos, análisis y causas. Nunca la sección de recomendaciones.
+- Etiquetas: por ahora todas del LLM (`label_source = llm`). Falta la anotación manual para calcular el kappa.
 - Split temporal: train 2006-2012 (208) · validación 2013-2015 (41) · test 2016+ (49).
 - Hay dos evaluaciones: el split temporal y una CV estratificada multietiqueta de 5 folds (out-of-fold sobre 298 informes).
 - **C** se elige con una CV de 3 folds sobre train+validación. Con solo 41 informes, la validación temporal por sí sola era demasiado ruidosa para elegir C.
@@ -23,18 +28,44 @@ python -m src.xai.text_global         # términos y atajos -> reports/text_basel
 | Modelo | Train | Val | **Test** | AUC test | F1 OOF | AUC OOF |
 |---|---|---|---|---|---|---|
 | TF-IDF + LR (C = 1) | 0,908 | 0,396 | **0,395** | 0,748 | 0,670 | 0,916 |
+| TF-IDF + LR, texto enmascarado (C = 1) | 0,894 | 0,396 | **0,407** | 0,753 | 0,668 | 0,917 |
 | e5-base fragmentos + LR (C = 0,003) | 0,809 | 0,511 | **0,607** | 0,773 | 0,684 | 0,920 |
 
-- En el split temporal, los embeddings ganan con claridad (+21 puntos de F1 en test). En la CV aleatoria la diferencia es pequeña. El TF-IDF memoriza vocabulario de época (nombres de señales, años, PK) que no se transfiere a informes posteriores: es la misma señal de atajo que detecta `text_global`.
-- **C6 (SGS y organización)** es la categoría más débil en el split temporal (AUC test 0,46-0,53). Su vocabulario cambia con los años: el lenguaje del SGS aparece en los informes recientes.
-- El C óptimo de los embeddings es muy pequeño (0,003, con un mínimo de la rejilla de 0,001): hace falta regularizar mucho con 768 dimensiones y unos 250 informes.
+- En el split temporal, los embeddings ganan con claridad (+21 puntos de F1 en test). En la CV aleatoria la diferencia es pequeña.
+- **La causa principal de la distancia entre CV y test temporal es el cambio de distribución de las etiquetas**, no los atajos (ver la evolución temporal más abajo). En 2006-2009 hay 154 informes, el 56 % con C7 y el resto de categorías casi a cero. En el test (2016+) dominan C4, C5 y C6. El train temporal aprende sobre todo la época antigua.
+- **C6 (SGS y organización)** es la categoría más débil en el split temporal (AUC test 0,46-0,53): casi no existe en el periodo de entrenamiento.
+- El C óptimo de los embeddings es muy pequeño (0,003): hace falta regularizar mucho con 768 dimensiones y unos 250 informes.
 
-## XAI
+## Mejora guiada por la XAI: enmascarar atajos (7.1)
 
-- **Atajos en el TF-IDF:** 11 de los 140 términos principales (20 por categoría) son contexto y no contenido: identificadores de señal (`s1`, `salida s1`), años (`de 2009`, `2015`), PK y distancias (`kilometrico 28`, `800 metros`). Se concentran en C4 y C6.
-- **Descomposición por fragmentos** (embeddings): exacta, porque el modelo es lineal sobre la media de los fragmentos. El error de reconstrucción del logit es de unos 1e-6.
-- **IG frente a SHAP por token** (ES-2566, fragmento principal de su categoría más probable): Spearman 0,20 y 0 tokens en común en el top-10. A nivel de token, los dos métodos apenas coinciden. Hay que comentarlo en la discusión de fiabilidad y repetirlo sobre más fragmentos antes de sacar conclusiones.
-- **Informes similares:** las similitudes coseno de e5 están todas en torno a 0,98 (anisotropía típica de e5). Sirven para ordenar, pero su valor absoluto no se puede interpretar.
+- `text_global` detecta 11 de los 140 términos principales (20 por categoría) que son contexto y no contenido: identificadores de señal (`s1`), años (`de 2009`), PK y distancias (`kilometrico 28`, `800 metros`).
+- `mask_shortcuts` sustituye números, meses, organismos y topónimos por marcadores (`NUM`, `MES`, `ORG`, `LUGAR`) y reentrena con el mismo protocolo.
+- **Resultado:** los atajos en el top-20 bajan de 11 a 0 y el rendimiento se mantiene (F1 test 0,395 → 0,407; OOF 0,670 → 0,668). Las explicaciones quedan más limpias sin coste, pero el modelo apenas dependía de esos atajos. Siguen en el top-20 algunos marcadores con contenido real (`num mm` en C1: medidas de vía).
+- **Atajos que el enmascarado no quita:** términos de incidentes concretos (`jefa`, `silla`, `telefonema`, `acta semanal`). Es sobreajuste a casos particulares, coherente con el F1 de train de 0,9.
+
+## Sanity checks y evaluación de las explicaciones (6.4)
+
+Modelo: embeddings + LR. `reports/text_sanity.csv` (fragmentos, todos los informes) y `reports/text_sanity_tokens.csv` (IG sobre 8 fragmentos).
+
+| Check | Resultado | Lectura |
+|---|---|---|
+| Fidelidad por fragmentos (deletion, test) | área 0,282 (más contribuyentes primero) frente a 0,364 (azar) | Las contribuciones señalan los fragmentos que de verdad sostienen la predicción |
+| Contrafactual mínimo | quitar 1 fragmento cambia la predicción solo en el 4 % de los casos; mediana: hay que quitar el 38 % de los fragmentos | La evidencia está repartida por todo el informe (media de fragmentos): no hay una "frase decisiva" |
+| Randomización de etiquetas | Spearman con las contribuciones originales −0,04; F1 OOF 0,23 (frente a 0,68) | Pasa: con etiquetas barajadas la explicación pierde la estructura |
+| Randomización de la cabeza lineal | Spearman −0,01 | Pasa (referencia trivial) |
+| Estabilidad (5 folds × 3 semillas) | Spearman medio 0,88 (mínimo 0,83) | Explicaciones estables entre reentrenamientos |
+| Randomización del encoder en cascada (IG) | Spearman con IG original: 0,40 (última capa) → 0,10 (4 capas) → 0,07 (12 capas) | Pasa: IG depende de los pesos aprendidos |
+| Fidelidad por token (borrar el 10 % de tokens con más IG) | f_k 5,63 → 2,24 (top IG) frente a 5,24 (azar) | IG identifica los tokens que importan |
+| IG frente a SHAP por token | Spearman 0,25; 2 de 10 tokens en común en el top-10 | **Acuerdo bajo entre métodos.** Los dos son fieles por separado, pero reparten el mérito de forma distinta |
+| Convergencia de IG (150 pasos) | delta medio 0,62 (≈ 10 % de f_k) | Completitud aproximada. Más pasos o una línea base distinta lo reducirían |
+
+- **Corrección:** la primera versión de `ig_vs_shap` desalineaba IG y SHAP un token, porque suponía 3 tokens de prefijo para "passage:" cuando son 2. Daba Spearman 0,20 y 0 tokens en común en el top-10. Tras corregirlo, el acuerdo sigue siendo bajo (0,25), así que el desacuerdo es real.
+
+## Insights de dominio (7.2)
+
+- **Evolución** (`reports/figures/text_category_evolution.png`): C7 (pasos a nivel y terceros) pasa del 56 % de los informes en 2006-2009 a 0 % en 2022-2026. C5 (procedimientos) pasa del 5 % al 85 % y C6 (SGS) del 1 % al 62 %. Hipótesis por verificar: se investigan menos arrollamientos y más sucesos con enfoque sistémico (Directivas de seguridad ferroviaria 2004/49/CE y 2016/798). También cambia el número de informes por periodo, de 154 a 13.
+- **Recomendaciones recurrentes:** 21 de 595 recomendaciones repiten casi literalmente (coseno ≥ 0,6) otra de al menos 2 años antes. Casi todas son C7 de 2006-2009 ("publicity and education on the risks of crossing the tracks") o "No recommendations are made". Son resúmenes de plantilla en inglés de ERAIL, no necesariamente recomendaciones no implementadas. Hay que leerlas antes de afirmar nada.
+- **Huecos candidatos:** hay 100 pares informe-categoría en los que el texto apunta con fuerza a una categoría (p OOF ≥ 0,7) sin recomendación emitida. Por categoría: C4 22, C5 17, C6 15, C1 14, C2 13, C7 12, C3 7. Cada uno lleva su fragmento de evidencia en `reports/text_gaps.csv`. Ejemplo: ES-698 (2009), con p(C4) = 0,95 y evidencia en comunicaciones contradictorias sobre una autorización de rebase de señal; solo se emitieron C5 y C6. Son candidatos a revisar a mano: también pueden ser errores del modelo o de la etiqueta.
 
 ## Incidencias
 

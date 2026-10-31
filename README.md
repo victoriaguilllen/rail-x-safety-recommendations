@@ -42,7 +42,19 @@ python -m src.labeling.llm_label --all
 python -m src.labeling.agreement      # kappa y labels.csv
 ```
 
-Documentación técnica: [`docs/datos.md`](docs/datos.md) (fuentes y hallazgos), [`docs/fra_variables.md`](docs/fra_variables.md) (fuga en FRA), [`docs/guia_etiquetado.md`](docs/guia_etiquetado.md).
+Módulo B, texto (fases 3-4):
+
+```bash
+python -m src.text.build_dataset      # texto (sin recomendaciones) + etiquetas
+python -m src.text.train_baseline     # TF-IDF + regresión logística
+python -m src.text.train_embeddings   # embeddings e5 de fragmentos + regresión logística
+python -m src.xai.text_global         # términos con más peso y atajos
+python -m src.text.mask_shortcuts     # enmascarar atajos y reentrenar (antes/después)
+python -m src.xai.text_sanity         # fidelidad, randomización, estabilidad, IG vs SHAP (~15 min)
+python -m src.xai.text_insights       # evolución, recomendaciones recurrentes, huecos
+```
+
+Documentación técnica: [`docs/datos.md`](docs/datos.md) (fuentes y hallazgos), [`docs/fra_variables.md`](docs/fra_variables.md) (fuga en FRA), [`docs/guia_etiquetado.md`](docs/guia_etiquetado.md), [`docs/fra_resultados.md`](docs/fra_resultados.md), [`docs/texto_resultados.md`](docs/texto_resultados.md).
 
 ## Estructura
 
@@ -78,3 +90,7 @@ models/      modelos entrenados (no versionado)
 
 ### Bibliografía
 - Adebayo, J. et al. (2018). *Sanity Checks for Saliency Maps*. NeurIPS.
+- Sundararajan, M., Taly, A. y Yan, Q. (2017). *Axiomatic Attribution for Deep Networks* (Integrated Gradients). ICML.
+- Lundberg, S. y Lee, S.-I. (2017). *A Unified Approach to Interpreting Model Predictions* (SHAP). NeurIPS.
+- Wang, L. et al. (2024). *Multilingual E5 Text Embeddings: A Technical Report*. arXiv:2402.05672. Modelo `intfloat/multilingual-e5-base` (Hugging Face).
+- Sechidis, K., Tsoumakas, G. y Vlahavas, I. (2011). *On the Stratification of Multi-label Data*. ECML PKDD (iterative stratification).

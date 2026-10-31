@@ -107,17 +107,22 @@ class TextExplainer:
         return pd.DataFrame({"token": sv.data[0], "shap": sv.values[0]})
 
     def ig_vs_shap(self, text: str, category: str) -> dict:
-        """Compara IG y SHAP agregando por palabra (ambos tokenizan con el mismo tokenizador)."""
+        """Compara IG y SHAP token a token (mismo tokenizador; se alinean por posición).
+
+        IG se calcula sobre "passage: <texto>" y SHAP enmascara solo <texto>: se descartan los tokens
+        especiales y los del prefijo (su número se calcula, no se supone) para que las posiciones coincidan.
+        """
         ig = self.integrated_gradients(text, category)
         sh = self.shap_tokens(text, category)
-        ig_words = ig[~ig["token"].isin(self.tokenizer.all_special_tokens)].reset_index(drop=True)
-        ig_words = ig_words.iloc[3:]  # quita "passage", ":" (prefijo de e5)
-        sh_words = sh[sh["token"].str.strip() != ""].reset_index(drop=True)
-        n = min(len(ig_words), len(sh_words))
-        rho = spearmanr(ig_words["ig"].values[:n], sh_words["shap"].values[:n])[0]
-        top_ig = set(ig_words.nlargest(10, "ig")["token"].str.replace("▁", "").str.lower())
-        top_sh = set(sh_words.nlargest(10, "shap")["token"].str.strip().str.replace("▁", "").str.lower())
-        return {"spearman": rho, "top10_overlap": len(top_ig & top_sh), "n_tokens": n,
+        n_prefix = len(self.tokenizer("passage:", add_special_tokens=False)["input_ids"])
+        ig_vals = ig.loc[~ig["token"].isin(self.tokenizer.all_special_tokens), "ig"].values[n_prefix:]
+        sh_vals = sh.loc[sh["token"] != "", "shap"].values
+        len_mismatch = abs(len(ig_vals) - len(sh_vals))  # debe ser 0; >0 indica truncado a 512 tokens
+        n = min(len(ig_vals), len(sh_vals))
+        ig_vals, sh_vals = ig_vals[:n], sh_vals[:n]
+        top_ig, top_sh = set(np.argsort(-ig_vals)[:10]), set(np.argsort(-sh_vals)[:10])
+        return {"spearman": spearmanr(ig_vals, sh_vals)[0], "top10_overlap": len(top_ig & top_sh),
+                "n_tokens": n, "len_mismatch": len_mismatch,
                 "ig_delta": ig.attrs["convergence_delta"]}
 
     # 4. Explicación por ejemplos ---------------------------------------------------------------
