@@ -28,6 +28,7 @@ step src.labeling.agreement                 # kappa y labels.csv si hay anotaci�
 
 # --- Fase 3-4: módulo B (texto CIAF) -------------------------------------------------------------
 step src.text.build_dataset
+"$PY" -m pytest -q -k "recomendaciones or angrois"   # sin fuga de las recomendaciones ni Angrois en train
 step src.text.train_baseline
 step src.text.train_embeddings              # la primera vez codifica ~6.400 fragmentos (~10 min)
 step src.xai.text_global
@@ -41,6 +42,8 @@ if [ "$RAPIDO" != "--rapido" ]; then
   step src.text.compare_models              # repetir para incluir embeddings enmascarados
   step src.xai.text_sanity --shap-convergence   # ~40 min
   step src.xai.text_global_ig               # ~15 min
+  step src.text.improve                     # variantes del modelo de texto (~30 min la primera vez)
+  step src.text.zero_shot
 fi
 
 # --- Fase 6: módulo A (FRA tabular) ------------------------------------------------------------------
@@ -50,6 +53,7 @@ step src.xai.fra_sanity
 step src.xai.fra_counterfactuals
 step src.tabular.remove_context
 step src.xai.fra_stability
+step src.tabular.improve_fra
 
 # --- Fase 7: puente ------------------------------------------------------------------------------------
 step src.xai.consistency
@@ -59,4 +63,5 @@ for nb in notebooks/0*.ipynb; do
   echo; echo "==> $nb"
   "$PY" -m jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=3600 "$nb"
 done
+echo; echo "==> tests"; "$PY" -m pytest -q
 echo; echo "Listo. Resultados en reports/ y notebooks/."

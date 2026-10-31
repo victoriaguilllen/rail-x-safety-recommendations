@@ -1,0 +1,51 @@
+variable,shap,rank,nueva
+State Code,0.26079669289925356,1,False
+Maximum Speed,0.22412327120544273,2,False
+Train Speed,0.19708345748388426,3,False
+Reporting Railroad Code,0.18248401800499123,4,False
+Track Type,0.17847206732602794,5,False
+Equipment Type,0.17394696914160643,6,False
+Accident Year,0.1457759182165832,7,False
+Loaded Freight Cars,0.13364683239582104,8,False
+Empty Freight Cars,0.10274579581026205,9,False
+Track Class,0.0987036095053793,10,False
+Gross Tonnage,0.0963462533699724,11,False
+Day,0.08780000777455153,12,False
+Temperature,0.08585450140666348,13,False
+Track Density,0.0797045476560236,14,False
+Method of Operation,0.07946764796327822,15,False
+Minutes Engineers On Duty,0.07523981431133211,16,False
+Recorded Estimated Speed,0.06984097154609792,17,False
+Head End Locomotives,0.06729409213226534,18,False
+Hours Engineers On Duty,0.06281520525924458,19,False
+Remote Control Locomotive,0.062304484191176665,20,False
+Hour,0.05879539145049745,21,False
+Hours Conductors On Duty,0.05735713201044706,22,False
+Accident Month,0.0505331372768117,23,False
+Minutes Conductors On Duty,0.048671376499198324,24,False
+Train Direction,0.046488493304688225,25,False
+Hazmat Cars,0.045739436647674346,26,False
+Conductors On Duty,0.041968442493346976,27,False
+Weather Condition,0.041688343735390695,28,False
+Signalization,0.03822171728986988,29,False
+District,0.03484706018873957,30,False
+Reporting Railroad Class,0.03445866368415553,31,False
+Visibility,0.029466978618329927,32,False
+Engineers On Duty,0.025599837291003166,33,False
+Brakemen On Duty,0.02325367918739738,34,False
+Reporting Railroad Short Line,0.01943299697566434,35,False
+Passengers Transported,0.017778440570222487,36,False
+Reporting Railroad Freight,0.01575526478155765,37,False
+Equipment Attended,0.015532758435061534,38,False
+Loaded Passenger Cars,0.01372586408700018,39,False
+Rear End Remote Locomotives,0.01107963326751969,40,False
+Reporting Railroad Switching Terminal,0.010717452565578316,41,False
+Reporting Railroad Tourist,0.007862227120600132,42,False
+Reporting Railroad Passenger,0.0043229318117943335,43,False
+Reporting Railroad Commuter,0.004295077160621006,44,False
+Empty Passenger Cars,0.004215111249348358,45,False
+Firemen On Duty,0.0038850977216129514,46,False
+Rear End Manual Locomotives,0.003354029666845295,47,False
+Mid Train Remote Locomotives,0.0018902710577182247,48,False
+Mid Train Manual Locomotives,0.0005591715957784112,49,False
+Cabooses,0.0,50,False

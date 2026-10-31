@@ -33,7 +33,7 @@ from src.utils.seed import SEED, set_seed
 DATA = "data/processed/text_dataset.parquet"
 ANGROIS = "ES-2566"
 SPLITS = {"train": (2006, 2012), "val": (2013, 2015), "test": (2016, 2100)}
-C_GRID = [0.3, 1, 3, 10, 30]
+C_GRID = [0.03, 0.1, 0.3, 1, 3, 10, 30]
 
 
 def make_model(C: float):

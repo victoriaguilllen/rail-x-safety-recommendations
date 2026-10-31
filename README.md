@@ -57,17 +57,22 @@ python -m src.text.mask_shortcuts --embeddings     # enmascarado también en el 
 python -m src.xai.text_insights       # evolución, recomendaciones recurrentes, huecos
 python -m src.text.compare_models     # IC95 bootstrap del test temporal
 python -m src.text.temporal_shift     # correcciones del cambio de distribución temporal
+python -m src.text.improve            # 7 variantes del modelo de texto con regla de selección previa
+python -m src.text.zero_shot          # zero-shot con las definiciones de la guía de etiquetado
 ```
 
 Puente texto-tabla en FRA (fase 7, requiere el módulo A):
 
 ```bash
 python -m src.xai.consistency         # acuerdo entre explicaciones TreeSHAP (tabla) y LR (narrativa)
+python -m src.tabular.improve_fra     # variables nuevas para FRA (no mejoran)
 ```
 
 Documentación técnica: [`docs/datos.md`](docs/datos.md) (fuentes y hallazgos), [`docs/fra_variables.md`](docs/fra_variables.md) (fuga en FRA), [`docs/guia_etiquetado.md`](docs/guia_etiquetado.md), [`docs/fra_resultados.md`](docs/fra_resultados.md), [`docs/texto_resultados.md`](docs/texto_resultados.md), [`docs/consistencia_resultados.md`](docs/consistencia_resultados.md).
 
 Todo de una vez: `bash reproducir.sh` (3-4 h; `--rapido` omite los pasos más lentos).
+
+Tests: `python -m pytest -q` (14 tests en unos segundos; los que comprueban la fuga de las recomendaciones y la exclusión de Angrois solo se ejecutan si existen los datos derivados).
 
 ## Estructura
 
@@ -85,7 +90,7 @@ models/      modelos entrenados (no versionado)
 - [x] Fase 0. Preparación del repositorio
 - [x] Fase 1. Viabilidad del corpus CIAF: 376 PDFs, 299 informes con texto y recomendaciones ([`docs/datos.md`](docs/datos.md))
 - [ ] Fase 2. Etiquetado: etiquetas LLM completas; **falta la anotación manual** de `data/processed/to_annotate.csv` para el kappa
-- [x] Fase 3. Módulo B, modelos: TF-IDF (F1 test 0,40) y embeddings e5 (F1 test 0,61) ([`notebooks/02_modelo_texto.ipynb`](notebooks/02_modelo_texto.ipynb))
+- [x] Fase 3. Módulo B, modelos: TF-IDF (F1 test 0,41) y embeddings e5 (F1 test 0,59) ([`notebooks/02_modelo_texto.ipynb`](notebooks/02_modelo_texto.ipynb))
 - [x] Fase 4. Módulo B, XAI: global, local, sanity checks, enmascarado de atajos, huecos ([`notebooks/03_xai_texto.ipynb`](notebooks/03_xai_texto.ipynb))
 - [x] Fase 5. Caso Angrois ([`notebooks/05_angrois.ipynb`](notebooks/05_angrois.ipynb))
 - [x] Fase 6. Módulo A, FRA ([`notebooks/04_fra_tabular.ipynb`](notebooks/04_fra_tabular.ipynb), [`docs/fra_resultados.md`](docs/fra_resultados.md))

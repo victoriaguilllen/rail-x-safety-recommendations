@@ -55,7 +55,8 @@ def _text_key(occurrence_id: str, text: str) -> str:
     return f"{occurrence_id}:{hashlib.sha1(text.encode()).hexdigest()[:12]}"
 
 
-def encode_corpus(data: pd.DataFrame, cache_path: Path = CACHE) -> tuple[np.ndarray, np.ndarray, list[str]]:
+def encode_corpus(data: pd.DataFrame, cache_path: Path = CACHE,
+                  encoder_name: str = ENCODER) -> tuple[np.ndarray, np.ndarray, list[str]]:
     """Embeddings de todos los fragmentos; devuelve (embeddings, id de informe por fragmento, textos).
 
     Caché incremental por informe (clave = occurrence_id + hash del texto): si el corpus crece o el proceso
@@ -72,7 +73,7 @@ def encode_corpus(data: pd.DataFrame, cache_path: Path = CACHE) -> tuple[np.ndar
     todo = [i for i, k in enumerate(keys) if k not in cache]
     if todo:
         device = "mps" if torch.backends.mps.is_available() else "cpu"
-        encoder = SentenceTransformer(ENCODER, device=device)
+        encoder = SentenceTransformer(encoder_name, device=device)
         encoder.max_seq_length = 512
         for start in range(0, len(todo), DOCS_PER_SAVE):
             for i in todo[start:start + DOCS_PER_SAVE]:

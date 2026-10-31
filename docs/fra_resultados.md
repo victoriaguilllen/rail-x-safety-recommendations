@@ -101,6 +101,20 @@ LightGBM honesto entrenado en tres ventanas disjuntas (2011-2014: 7.318; 2015-20
 - **State Code** es la variable con más SHAP en las cuatro ventanas, seguida de Maximum Speed. El reparto por dominio también es estable (contexto 28-31 %, T y H ~21-24 % cada uno, S ~3 %).
 - **Lectura crítica:** la estabilidad es alta, pero el control de etiquetas barajadas ya daba Spearman 0,83 con el ranking real. Gran parte de lo estable es la *estructura* de las variables (continuas o de alta cardinalidad, útiles para particionar), no solo su señal. Estable no significa correcto: el atajo geográfico es igual de estable en todas las épocas.
 
+## Intentos de mejora con variables nuevas (`python -m src.tabular.improve_fra`)
+
+Variables de dominio previas al accidente, sugeridas por el dependence plot velocidad × clase de vía: exceso sobre el límite de la clase de vía (49 CFR 213.9, límites de mercancías), exceso sobre la velocidad máxima, velocidad relativa, horas totales de servicio, total de vagones, toneladas por vagón y nocturnidad. Se elige por F1 de validación.
+
+| Variante | Variables | F1 val | F1 test | Diferencia en test (IC95) | Dominio SHAP = familia real |
+|---|---|---|---|---|---|
+| A. Honesto actual | 50 | **0,443** | 0,441 | | 29,4 % |
+| B. + variables nuevas | 58 | 0,438 | 0,445 | [−0,007; +0,017] | 21,7 % |
+| C. Sin contexto + variables nuevas | 45 | 0,407 | 0,438 | [−0,019; +0,014] | 24,8 % |
+| D. B + rejilla (num_leaves, min_child_samples) | 58 | 0,441 | 0,439 | [−0,014; +0,010] | 21,6 % |
+
+- **No mejoran.** LightGBM ya aprende las interacciones velocidad × clase de vía a partir de las variables originales, así que las variables derivadas no aportan información nueva. El modelo actual (A) sigue siendo el elegido.
+- La alineación de la explicación con el dominio incluso baja: las variables de velocidad asignadas al dominio H reparten atribución a H también en accidentes de otras familias. Es otra muestra de que la velocidad describe el tipo de operación más que el mecanismo.
+
 ## Pendiente
 
 - Nada imprescindible. Opcional: agrupar variables correlacionadas (velocidades, conteos de vagones) para SHAP por grupos.
