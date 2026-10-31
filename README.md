@@ -49,6 +49,7 @@ python -m src.text.build_dataset      # texto (sin recomendaciones) + etiquetas
 python -m src.text.train_baseline     # TF-IDF + regresión logística
 python -m src.text.train_embeddings   # embeddings e5 de fragmentos + regresión logística
 python -m src.xai.text_global         # términos con más peso y atajos
+python -m src.xai.text_global_ig      # IG agregado sobre muchos fragmentos (modelo de embeddings, ~15 min)
 python -m src.text.mask_shortcuts     # enmascarar atajos y reentrenar (antes/después)
 python -m src.xai.text_sanity         # fidelidad, randomización, estabilidad, IG vs SHAP (~15 min)
 python -m src.xai.text_sanity --shap-convergence   # acuerdo IG-SHAP según el presupuesto de SHAP (~40 min)
@@ -65,6 +66,8 @@ python -m src.xai.consistency         # acuerdo entre explicaciones TreeSHAP (ta
 ```
 
 Documentación técnica: [`docs/datos.md`](docs/datos.md) (fuentes y hallazgos), [`docs/fra_variables.md`](docs/fra_variables.md) (fuga en FRA), [`docs/guia_etiquetado.md`](docs/guia_etiquetado.md), [`docs/fra_resultados.md`](docs/fra_resultados.md), [`docs/texto_resultados.md`](docs/texto_resultados.md), [`docs/consistencia_resultados.md`](docs/consistencia_resultados.md).
+
+Todo de una vez: `bash reproducir.sh` (3-4 h; `--rapido` omite los pasos más lentos).
 
 ## Estructura
 
@@ -110,3 +113,9 @@ models/      modelos entrenados (no versionado)
 - Lundberg, S. y Lee, S.-I. (2017). *A Unified Approach to Interpreting Model Predictions* (SHAP). NeurIPS.
 - Wang, L. et al. (2024). *Multilingual E5 Text Embeddings: A Technical Report*. arXiv:2402.05672. Modelo `intfloat/multilingual-e5-base` (Hugging Face).
 - Sechidis, K., Tsoumakas, G. y Vlahavas, I. (2011). *On the Stratification of Multi-label Data*. ECML PKDD (iterative stratification).
+- Ke, G. et al. (2017). *LightGBM: A Highly Efficient Gradient Boosting Decision Tree*. NeurIPS.
+- Lundberg, S. et al. (2020). *From local explanations to global understanding with explainable AI for trees* (TreeSHAP). Nature Machine Intelligence.
+- Breiman, L. (2001). *Random Forests*. Machine Learning (permutation importance).
+- Mothilal, R. K., Sharma, A. y Tan, C. (2020). *Explaining Machine Learning Classifiers through Diverse Counterfactual Explanations* (DiCE). FAT* 2020.
+- Saerens, M., Latinne, P. y Decaestecker, C. (2002). *Adjusting the Outputs of a Classifier to New a Priori Probabilities*. Neural Computation (corrección de prior por cambio de etiquetas).
+- Efron, B. y Tibshirani, R. (1993). *An Introduction to the Bootstrap*. Chapman & Hall (intervalos bootstrap).

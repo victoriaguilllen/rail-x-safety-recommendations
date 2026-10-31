@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Reproduce todo el proyecto RAIL-X desde cero: descargas, dataset, modelos, XAI y notebooks.
+# Tiempo aproximado en un portátil (Apple Silicon, sin GPU dedicada): 3-4 horas, la mayor parte
+# en descargas con pausas (ERA) y en los checks por token de SHAP/IG.
+#
+# Uso:
+#   bash reproducir.sh            # todo
+#   bash reproducir.sh --rapido   # sin los pasos lentos (convergencia de SHAP, IG agregado, enmascarado con embeddings)
+set -euo pipefail
+cd "$(dirname "$0")"
+PY=${PY:-.venv/bin/python}
+RAPIDO=${1:-}
+step() { echo; echo "==> $*"; "$PY" -W ignore -m "$@"; }
+
+# --- Fase 1: datos -----------------------------------------------------------------------------
+step src.data.download_ciaf                 # ERAIL + 376 PDFs CIAF (~30 min, pausas por el límite de la ERA)
+step src.data.match_erail
+step src.data.extract_text
+step src.data.segment
+step src.data.inventory_pdfs
+step src.data.download_fra                  # FRA Form 54 (~250 MB)
+
+# --- Fase 2: etiquetas (versionadas en annotations/; regenerarlas requiere ANTHROPIC_API_KEY) -----
+mkdir -p data/processed
+cp annotations/labels_recs_llm.csv data/processed/
+[ -f data/processed/to_annotate.csv ] || cp annotations/to_annotate_template.csv data/processed/to_annotate.csv
+step src.labeling.agreement                 # kappa y labels.csv si hay anotación manual; si no, avisa y sigue
+
+# --- Fase 3-4: módulo B (texto CIAF) -------------------------------------------------------------
+step src.text.build_dataset
+step src.text.train_baseline
+step src.text.train_embeddings              # la primera vez codifica ~6.400 fragmentos (~10 min)
+step src.xai.text_global
+step src.text.mask_shortcuts
+step src.text.compare_models
+step src.text.temporal_shift
+step src.xai.text_sanity                    # ~15 min
+step src.xai.text_insights
+if [ "$RAPIDO" != "--rapido" ]; then
+  step src.text.mask_shortcuts --embeddings # recodifica el texto enmascarado (~10 min)
+  step src.text.compare_models              # repetir para incluir embeddings enmascarados
+  step src.xai.text_sanity --shap-convergence   # ~40 min
+  step src.xai.text_global_ig               # ~15 min
+fi
+
+# --- Fase 6: módulo A (FRA tabular) ------------------------------------------------------------------
+step src.tabular.train_fra
+step src.xai.fra_shap
+step src.xai.fra_sanity
+step src.xai.fra_counterfactuals
+step src.tabular.remove_context
+step src.xai.fra_stability
+
+# --- Fase 7: puente ------------------------------------------------------------------------------------
+step src.xai.consistency
+
+# --- Notebooks ---------------------------------------------------------------------------------------
+for nb in notebooks/0*.ipynb; do
+  echo; echo "==> $nb"
+  "$PY" -m jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=3600 "$nb"
+done
+echo; echo "Listo. Resultados en reports/ y notebooks/."

@@ -43,7 +43,11 @@ def to_report_level(recs: pd.DataFrame) -> pd.DataFrame:
 
 
 def main() -> None:
-    manual = pd.read_csv(MANUAL).dropna(subset=["label_main"])
+    manual = pd.read_csv(MANUAL).dropna(subset=["label_main"]) if MANUAL.exists() else pd.DataFrame()
+    if manual.empty:
+        # sin anotación manual no hay kappa ni labels.csv: build_dataset usa entonces las etiquetas LLM
+        print(f"{MANUAL} no tiene anotaciones (columna label_main vacía): no se calcula el kappa ni labels.csv")
+        return
     llm = pd.read_csv(LLM)
 
     both = manual.merge(llm, on="rec_id", suffixes=("_manual", "_llm"))

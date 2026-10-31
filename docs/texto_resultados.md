@@ -7,6 +7,7 @@ python -m src.text.build_dataset      # texto + etiquetas -> data/processed/text
 python -m src.text.train_baseline     # TF-IDF + LR       -> reports/text_baseline_*.csv
 python -m src.text.train_embeddings   # e5 + LR           -> reports/text_embeddings_*.csv
 python -m src.xai.text_global         # términos y atajos -> reports/text_baseline_top_terms.csv
+python -m src.xai.text_global_ig      # IG agregado       -> reports/text_embeddings_top_words.csv
 python -m src.text.mask_shortcuts     # antes/después     -> reports/text_masking_before_after.csv
 python -m src.xai.text_sanity         # sanity checks     -> reports/text_sanity*.csv, text_deletion.png
 python -m src.xai.text_insights       # 7.2               -> reports/text_category_evolution.csv, text_gaps.csv...
@@ -59,6 +60,26 @@ Con este tamaño de test, diferencias de F1 por debajo de ~0,1 no son concluyent
 - **Modelo de embeddings** (`mask_shortcuts --embeddings`): IG sobre Angrois señala topónimos e identificadores (`Ourense`, `Coruña`, `B`, `5`) en el fragmento que más empuja C2, así que se repitió el experimento. Enmascarar **tiende a empeorar** el test (−0,075, IC95 [−0,155; 0,005]) y la CV queda igual. Enmascarar todos los números quita también contenido técnico legítimo (velocidades, medidas en mm, tolerancias). Decisión: enmascarar en el TF-IDF (explicaciones más limpias sin coste) y no en el modelo principal.
 - **Atajos que el enmascarado no quita:** términos de incidentes concretos (`jefa`, `silla`, `telefonema`, `acta semanal`). Es sobreajuste a casos particulares, coherente con el F1 de train de 0,9.
 
+## XAI global del modelo de embeddings: IG agregado (`python -m src.xai.text_global_ig`)
+
+Para cada categoría: los 15 fragmentos que más la empujan (informes de train + val con la categoría), IG con 100 pasos, subpalabras unidas en palabras y suma por palabra (presente en 3 o más fragmentos, sin palabras vacías). Resultado en `reports/text_embeddings_top_words.csv` y comparación en `reports/text_global_comparison.csv`.
+
+| Cat. | Palabras principales (embeddings + IG) | Top-20 común con TF-IDF |
+|---|---|---|
+| C1 | descarrilamiento, vía, carril, descarrilado, mm, pk, traviesas, inspección, desvío | 6 |
+| C2 | señal, asfa, parada, vacío, *barcelona*, anuncio, *operadora*, balizas | 5 |
+| C3 | eje, grasa, mantenimiento, cajas, rodamiento, rotura, fisura, caldeo | 4 |
+| C4 | ctc, señal, locomotora, *gijón*, rebase, horas, maquinista, autorización, *s2p* | 2 |
+| C5 | trabajos, ctc, cto, telefonema, declaración, semanal, encargado, *dueñas* | 5 |
+| C6 | ***continental, pradell, marcafalset***, circulación, conducción, ctc, formación | 0 |
+| C7 | accidente, arrollamiento, vía, víctima, paso, arrollada, imprudencia | 4 |
+
+- Los dos modelos coinciden en el vocabulario técnico central (0-6 de 20 palabras por categoría). Los embeddings dan más peso a términos del procedimiento (`ctc`, `autorización`, `declaración`).
+- **Los embeddings también tienen atajos**, en cursiva en la tabla: topónimos, operadores e identificadores. El detector de `text_global` cuenta 10 en los embeddings frente a 11 en el TF-IDF, pero se queda corto: su lista de topónimos no incluye `gijón`, `dueñas`, `pradell` ni `marcafalset`.
+- **C6 es el caso más claro de memorización:** sus tres palabras principales son nombres propios: Pradell y Marçà-Falset (estaciones de la línea 210 Miraflores-Tarragona) y la empresa ferroviaria Continental Rail. Pradell aparece en 3 informes, **todos con C6** (ES-1437 de 2012, ES-5433 de 2017 y ES-10479 de 2023: descarrilamientos repetidos en el mismo tramo). Continental Rail aparece en 9 informes, 3 de ellos con C6. Con muy pocos informes de C6 en el entrenamiento, el modelo aprende *qué accidentes* tenían C6, no *qué hallazgos* llevan a C6. Es coherente con que C6 sea la categoría peor en el test temporal (AUC 0,46-0,53).
+- Lo que para el modelo es un atajo es, a la vez, un posible insight de dominio: **sucesos repetidos en el mismo tramo con recomendaciones de SGS en 2012, 2017 y 2023**, en la línea del análisis de recurrencias (7.2). Hay que leer los tres informes antes de afirmar nada.
+- Matiz respecto al enmascarado: enmascarar topónimos, organismos y números no mejoró el test de los embeddings. El problema de C6 no es solo de topónimos, sino de tener pocos ejemplos.
+
 ## Acción sobre el cambio de distribución temporal (`python -m src.text.temporal_shift`)
 
 La XAI y los insights señalan que el problema principal del test temporal es el cambio de prevalencias. Se prueban correcciones sobre el modelo de embeddings (C = 0,003), ajustadas solo con train y validación:
@@ -107,6 +128,7 @@ Modelo: embeddings + LR. `reports/text_sanity.csv` (fragmentos, todos los inform
 - Embeddings: acierta 6 de 7 categorías (reales C2, C3, C5, C6; p = 0,74 / 0,56 / 0,80 / 0,81). El único error es **C4 (formación), con p = 0,56, sin recomendación emitida**: hueco candidato coherente con un informe centrado en la actuación del maquinista. TF-IDF también acierta 6 de 7, con probabilidades más cercanas a 0,5.
 - Evidencia de C2: los fragmentos con más contribución describen la configuración de la vía y la señalización (balizas previa y de señal, señal E'7, agujas B1/B3). IG dentro del fragmento destaca topónimos e identificadores, lo que motivó el enmascarado en embeddings.
 - Contrafactual: para que C6 deje de predecirse hay que quitar el 50 % de los fragmentos; para C4, solo el 8 %. C4 es una predicción frágil.
+- Contrafactual por frases (`TextExplainer.sentence_counterfactual`): ninguna frase por sí sola cambia la predicción (|Δp| < 0,005). Quitar las 15 frases más influyentes baja C4 de 0,557 a 0,549 y C2 de 0,738 a 0,715. En informes largos no existe una "frase decisiva". Las frases más influyentes para C4 son las de la llamada telefónica al maquinista y las normas sobre atender el teléfono; para C2, la señalización y el cambio de modo ASFA no efectuado.
 - Informes anteriores más parecidos: ES-1042 (2010, C2), ES-1148 (2011, C5), ES-246 (2007, C2, C4, C5, C7).
 
 ## Incidencias

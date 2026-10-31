@@ -126,6 +126,57 @@ class TextExplainer:
                 "n_tokens": n, "len_mismatch": len_mismatch,
                 "ig_delta": ig.attrs["convergence_delta"]}
 
+    # 5. Contrafactual textual: borrar hallazgos (frases) ----------------------------------------
+    def sentence_counterfactual(self, occurrence_id: str, category: str, top_chunks: int = 5,
+                                max_removed: int = 15) -> tuple[pd.DataFrame, pd.DataFrame]:
+        """¿Qué frases (hallazgos) sostienen la predicción de `category`?
+
+        1. Se dividen en frases los `top_chunks` fragmentos con más contribución a la categoría.
+        2. Para cada frase se recodifica su fragmento sin ella y se recalcula la probabilidad del informe
+           (el resto de fragmentos no cambia): efecto individual de borrar ese hallazgo.
+        3. Borrado acumulativo: se quitan las frases de mayor a menor efecto hasta que la categoría deja de
+           predecirse (p < 0,5) o se llega a `max_removed`.
+        Devuelve (efecto por frase, curva del borrado acumulativo).
+        """
+        import re
+        k = CATEGORIES.index(category)
+        d = self.doc_id(occurrence_id)
+        rows = np.flatnonzero(self.doc_index == d)
+        E = self.emb[rows].copy()
+        logit = lambda M: self.b[k] + M.mean(axis=0) @ self.W[k]
+        p0 = float(1 / (1 + np.exp(-logit(E))))
+        encode = lambda texts: self.encoder.encode([f"passage: {t}" for t in texts], normalize_embeddings=True,
+                                                   batch_size=16)
+        order = np.argsort(-(E @ self.W[k]))[:top_chunks]
+        sentences = []  # (posición del fragmento en rows, índice de frase, texto)
+        for j in order:
+            for i, sent in enumerate(re.split(r"(?<=[.;:])\s+", str(self.chunks[rows[j]]))):
+                if len(sent.split()) >= 4:
+                    sentences.append((j, i, sent))
+        variants = []
+        for j, i, _ in sentences:
+            parts = re.split(r"(?<=[.;:])\s+", str(self.chunks[rows[j]]))
+            variants.append(" ".join(p for n, p in enumerate(parts) if n != i))
+        new_emb = encode(variants)
+        effects = []
+        for (j, i, sent), e in zip(sentences, new_emb):
+            M = E.copy(); M[j] = e
+            effects.append({"fragmento": int(j), "frase": sent, "p_sin_frase": float(1 / (1 + np.exp(-logit(M))))})
+        eff = pd.DataFrame(effects)
+        eff["delta_p"] = eff["p_sin_frase"] - p0
+        eff = eff.sort_values("delta_p").reset_index(drop=True)
+
+        removed, curve, M = {}, [{"frases_quitadas": 0, "p": p0}], E.copy()
+        for n, r in enumerate(eff.head(max_removed).itertuples(), 1):
+            removed.setdefault(r.fragmento, set()).add(r.frase)
+            parts = re.split(r"(?<=[.;:])\s+", str(self.chunks[rows[r.fragmento]]))
+            M[r.fragmento] = encode([" ".join(p for p in parts if p not in removed[r.fragmento])])[0]
+            p = float(1 / (1 + np.exp(-logit(M))))
+            curve.append({"frases_quitadas": n, "p": p, "ultima_frase": r.frase})
+            if p < 0.5:
+                break
+        return eff, pd.DataFrame(curve)
+
     # 4. Explicación por ejemplos ---------------------------------------------------------------
     def similar_reports(self, occurrence_id: str, k: int = 3, max_year: int | None = None) -> pd.DataFrame:
         d = self.doc_id(occurrence_id)
