@@ -28,7 +28,10 @@ import pandas as pd
 TEXT_DIR = Path("data/interim/text")
 OUT = Path("data/interim/es_sections.jsonl")
 
-INLINE_RECOMMENDATIONS = re.compile(r"^\s*(recomendaci[oó]n(es)?|recommendations?)\s*:", re.I)
+# "Recomendaciones:" o una línea que solo dice "Recomendaciones" / "Recomendaciones de seguridad" / "Propuesta de
+# recomendaciones" dentro de otra sección (típico del RESUMEN, que acaba con la tabla de recomendaciones)
+INLINE_RECOMMENDATIONS = re.compile(
+    r"^\s*((propuesta de )?recomendaci[oó]n(es)?( de seguridad| finales)?|recommendations?)\s*(:|$)", re.I)
 HEADING = re.compile(r"^\s*(\d{1,2})((?:\.\d{1,2})*)(\.?\s*-?)\s*(\S.{2,95})$")
 
 # Orden importante: la primera regla que encaja gana.

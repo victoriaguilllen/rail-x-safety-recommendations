@@ -53,6 +53,8 @@ def main() -> None:
         if col not in sections:
             sections[col] = None
     sections["text"] = sections[INPUT_SECTIONS].fillna("").agg("\n".join, axis=1).str.strip()
+    # referencias cruzadas a las recomendaciones dentro de las causas ("[VER RECOMENDACIÓN Nº 1]"): son etiqueta
+    sections["text"] = sections["text"].str.replace(r"\[\s*ver\s+recomendaci[oó]n[^\]]*\]", " ", case=False, regex=True)
     sections["n_words"] = sections["text"].str.split().str.len()
 
     docs = index.merge(sections[["file", "text", "n_words"]], on="file", how="inner")

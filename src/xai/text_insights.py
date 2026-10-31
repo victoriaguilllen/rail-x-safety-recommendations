@@ -95,7 +95,7 @@ def recurrent(years: pd.Series) -> pd.DataFrame:
 
 
 REC_NUMBER = re.compile(r"\b\d{1,3}\s*/\s*(?:\d{2}|\d{4})\s*-\s*\d{1,2}\b")  # 34/14-1, 09/2021 - 1
-REC_END = re.compile(r"comentarios y sugerencias|^\s*madrid,|^\s*en madrid|\banexo", re.I | re.M)
+REC_END = re.compile(r"comentarios y sugerencias|^\s*madrid,|^\s*en madrid|\bmadrid,\s*(a\s+)?\d{1,2} de|\banexo", re.I | re.M)
 REC_NOISE = re.compile(r"\b(destinatario|implementador|final|n[uú]mero|recomendaci[oó]n(es)?( finales)?|\d+\.\s*recomendaciones)\b",
                        re.I)
 SECTIONS = "data/interim/es_sections.jsonl"
