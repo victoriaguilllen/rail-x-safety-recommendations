@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAIL-X · Explicabilidad</title>
+<meta name="description" content="Explorador interactivo de la explicabilidad de un modelo que predice el tipo de recomendación de seguridad a partir de informes de accidentes ferroviarios de la CIAF.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a78d6'/%3E%3Cpath d='M8 24 L14 8 M24 24 L18 8 M10 19h12 M11.5 14h9' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="brand" href="#inicio"><span class="logo" aria-hidden="true"></span>RAIL-X</a>
+    <nav aria-label="Secciones">
+      <a href="#explorador">Explorador</a>
+      <a href="#como">Cómo funciona</a>
+      <a href="#global">Qué ha aprendido</a>
+      <a href="#fiable">¿Es fiable?</a>
+      <a href="#fra">FRA y puente</a>
+      <a href="#limites">Límites</a>
+    </nav>
+    <button id="theme" class="icon-btn" aria-label="Cambiar tema claro u oscuro" title="Tema">◐</button>
+  </div>
+</header>
+
+<main>
+<section id="inicio" class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Explainable AI · Universidad Pontificia Comillas</p>
+    <h1>Del informe de accidente<br>a la recomendación de seguridad</h1>
+    <p class="lede">Un modelo lee informes de la Comisión de Investigación de Accidentes Ferroviarios (CIAF) y predice
+      qué <em>tipo</em> de recomendación acabará emitiendo: vía, señalización, material, formación, procedimientos,
+      gestión de la seguridad o pasos a nivel. Esta página enseña <strong>por qué</strong> predice lo que predice.</p>
+    <div class="tiles" id="hero-tiles"></div>
+    <div class="track" aria-hidden="true"></div>
+  </div>
+</section>
+
+<section id="explorador" class="band">
+  <div class="wrap">
+    <h2>Explorador de informes</h2>
+    <p class="section-lede">Elige un informe real o pega el tuyo. Verás qué predice el modelo, qué partes del texto lo
+      justifican, qué pasaría si quitáramos esas partes y a qué informes anteriores se parece.</p>
+
+    <div class="tabs" role="tablist">
+      <button role="tab" class="tab active" data-tab="ejemplos" aria-selected="true">Informes de ejemplo</button>
+      <button role="tab" class="tab" data-tab="propio" aria-selected="false">Tu informe</button>
+    </div>
+
+    <div id="tab-ejemplos" class="tabpanel">
+      <div id="example-list" class="example-list" aria-label="Informes de ejemplo"></div>
+      <p class="fine">Los ejemplos son el informe de Angrois (excluido del entrenamiento) y informes de 2016 en adelante, que el
+        modelo final, entrenado con 2006-2015, nunca vio. Se eligieron con una regla automática (el mejor acierto por
+        categoría más el falso positivo y el falso negativo más claros), no a mano.</p>
+    </div>
+
+    <div id="tab-propio" class="tabpanel" hidden>
+      <div class="upload">
+        <label class="drop" id="drop">
+          <input type="file" id="pdf" accept="application/pdf,.pdf,.txt" hidden>
+          <span class="drop-icon" aria-hidden="true">⇪</span>
+          <span><strong>Sube un PDF</strong> de un informe de la CIAF o arrástralo aquí</span>
+          <span class="fine">Se lee en tu navegador: el archivo no sale de tu ordenador.</span>
+        </label>
+        <div class="or">o</div>
+        <textarea id="paste" rows="7" placeholder="Pega aquí el texto del informe (resumen, hechos, análisis y causas)…"></textarea>
+      </div>
+      <div class="upload-actions">
+        <button id="run-tfidf" class="btn">Analizar</button>
+        <span class="fine" id="upload-status"></span>
+      </div>
+      <div id="upload-notes" class="notes" hidden></div>
+    </div>
+
+    <div id="result" class="result" hidden>
+      <div class="result-head">
+        <div>
+          <p class="eyebrow" id="r-meta"></p>
+          <h3 id="r-title"></h3>
+        </div>
+        <div id="r-badges" class="badges"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h4>1 · Qué predice</h4>
+          <div class="legend" id="pred-legend"></div>
+        </div>
+        <div id="pred" class="pred"></div>
+        <details class="how"><summary>Cómo leer esto</summary>
+          <p>Cada barra es la probabilidad que da el modelo principal (embeddings) a que el informe acabe con una
+            recomendación de esa categoría. Por encima de 0,5 (la línea vertical) el modelo dice «sí». El rombo es lo que
+            da el modelo sencillo de palabras (TF-IDF), para comparar. Las marcas ✓ indican las categorías que de verdad
+            tuvo el informe, según sus recomendaciones en la base de datos europea ERAIL.</p>
+        </details>
+        <div id="emb-cta" class="cta" hidden>
+          <p><strong>Análisis completo.</strong> Ahora mismo ves solo el modelo de palabras (instantáneo). El modelo
+            principal necesita descargar el codificador multilingual-e5-base (≈ 560 MB, una sola vez: el navegador lo guarda)
+            y tarda entre medio minuto y unos minutos según el ordenador.</p>
+          <button id="run-emb" class="btn">Descargar el modelo y analizar</button>
+          <div class="progress" id="emb-progress" hidden><div></div></div>
+          <span class="fine" id="emb-status"></span>
+        </div>
+      </div>
+
+      <div class="card" id="why-card">
+        <div class="card-head">
+          <h4>2 · Por qué: <span id="why-cat-name"></span></h4>
+        </div>
+        <div class="chips" id="cat-chips" role="radiogroup" aria-label="Categoría a explicar"></div>
+
+        <div id="emb-why">
+          <h5>Mapa del informe <span class="fine">· cada casilla es un fragmento de 200 palabras, en orden</span></h5>
+          <div class="strip-wrap">
+            <div id="strip" class="strip" role="list"></div>
+            <div class="diverging-legend"><span>en contra</span><i></i><span>a favor</span></div>
+          </div>
+          <div class="cf-bar">
+            <label class="switch"><input type="checkbox" id="cf-mode"> <span>Modo contrafactual: haz clic en las casillas para quitar fragmentos</span></label>
+            <button class="btn ghost" id="cf-auto">Quitar lo mínimo para que cambie la decisión</button>
+            <button class="btn ghost" id="cf-reset" hidden>Restaurar</button>
+          </div>
+          <p id="cf-result" class="cf-result" aria-live="polite"></p>
+          <div class="two">
+            <div>
+              <h5>Fragmentos que más empujan a favor</h5>
+              <div id="top-pos" class="frags"></div>
+            </div>
+            <div>
+              <h5>Fragmentos que más empujan en contra</h5>
+              <div id="top-neg" class="frags"></div>
+            </div>
+          </div>
+          <div id="chunk-detail" class="chunk-detail"></div>
+        </div>
+
+        <div class="words-block">
+          <h5>Palabras que pesan en el modelo sencillo (TF-IDF)</h5>
+          <div class="two">
+            <div><p class="fine">a favor</p><div id="terms-pos" class="terms"></div></div>
+            <div><p class="fine">en contra</p><div id="terms-neg" class="terms"></div></div>
+          </div>
+        </div>
+        <details class="how"><summary>Cómo leer esto</summary>
+          <p>El modelo principal parte el informe en fragmentos de 200 palabras, convierte cada uno en un vector de 768
+            números con un transformer multilingüe y hace la media. Como lo que viene después es lineal, la puntuación de
+            cada categoría se reparte <strong>exactamente</strong> entre los fragmentos: la suma de todas las casillas más una
+            constante es la predicción. Cada casilla se mide frente a un fragmento típico del entrenamiento: rojo empuja hacia
+            la categoría más que un fragmento típico; azul, menos.</p>
+          <p>Dentro de un fragmento, <strong>Integrated Gradients</strong> reparte su puntuación entre las palabras, acumulando
+            gradientes desde un texto vacío hasta el real. Está precalculado para el fragmento que más empuja cada categoría
+            en los informes de ejemplo; para tu propio informe no se calcula porque necesita el transformer completo con gradientes.</p>
+          <p>El <strong>contrafactual</strong> responde a «¿y si el informe no tuviera estos fragmentos?». Es exacto: se recalcula la
+            media sin ellos. Si quitar pocos fragmentos cambia la decisión, la predicción depende de muy poco texto.</p>
+          <p>Las <strong>palabras TF-IDF</strong> son del modelo de base, que pondera cada palabra o par de palabras. Sirven de
+            contraste: suele apoyarse en nombres propios, fechas y números (atajos), algo que el modelo principal hace menos.</p>
+        </details>
+      </div>
+
+      <div class="card" id="similar-card">
+        <div class="card-head"><h4>3 · A qué se parece</h4></div>
+        <p class="fine">Los informes del entrenamiento (2006-2015) más parecidos según el modelo, y lo que se recomendó en ellos.
+          Es una explicación por ejemplos: «el modelo te ve como a estos».</p>
+        <div id="similar" class="similar"></div>
+      </div>
+
+      <div class="card" id="real-card">
+        <div class="card-head"><h4>4 · Lo que de verdad se recomendó</h4></div>
+        <div id="real-recs" class="recs"></div>
+        <p class="fine" id="real-note"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="como">
+  <div class="wrap">
+    <h2>Cómo funciona</h2>
+    <ol class="pipeline">
+      <li><b>Informe PDF</b><span>376 PDFs de la CIAF descargados de la base de datos europea ERAIL</span></li>
+      <li><b>Texto de entrada</b><span>Resumen, hechos, análisis y causas. Nunca las recomendaciones: son lo que se predice</span></li>
+      <li><b>Fragmentos</b><span>Trozos de 200 palabras (un informe mediano tiene unos 20)</span></li>
+      <li><b>multilingual-e5-base</b><span>Cada fragmento pasa a un vector de 768 números. El transformer está congelado</span></li>
+      <li><b>Media y regresión logística</b><span>Una por categoría, entrenada con 2006-2015</span></li>
+      <li><b>7 probabilidades</b><span>Varias categorías a la vez (multietiqueta)</span></li>
+    </ol>
+    <div class="two">
+      <div class="prose">
+        <h3>Las etiquetas</h3>
+        <p>Cada informe tiene recomendaciones en ERAIL. Las <span id="n-recs">613</span> recomendaciones españolas se
+          clasificaron en 7 categorías con una guía escrita: un LLM las etiquetó todas y una persona anotó a mano una muestra de
+          169 recomendaciones de 69 informes, repartida por años. El acuerdo entre ambos (kappa de Cohen) mide si las
+          etiquetas son fiables.</p>
+        <div id="kappa"></div>
+      </div>
+      <div class="prose">
+        <h3>Las categorías</h3>
+        <dl id="cat-defs" class="defs"></dl>
+      </div>
+    </div>
+    <div class="prose">
+      <h3>Evaluación honesta</h3>
+      <p>El modelo se entrena con informes de 2006-2012, se ajusta con 2013-2015 y se evalúa con 2016 en adelante, como se
+        usaría en la realidad: con informes futuros. Angrois (2013) se aparta como caso de estudio.</p>
+      <div id="metrics-table"></div>
+    </div>
+  </div>
+</section>
+
+<section id="global" class="band">
+  <div class="wrap">
+    <h2>Qué ha aprendido</h2>
+    <p class="section-lede">Explicaciones globales: qué mira el modelo en general, no en un informe concreto.</p>
+    <div class="chips" id="global-chips" role="radiogroup" aria-label="Categoría"></div>
+    <div class="two">
+      <div class="card flat">
+        <h4>Modelo de palabras (TF-IDF)</h4>
+        <p class="fine">Términos con mayor coeficiente. <span class="tag warn">atajo</span> = nombre propio, número o fecha, que
+          no generaliza.</p>
+        <div id="global-tfidf" class="rank"></div>
+      </div>
+      <div class="card flat">
+        <h4>Modelo principal (Integrated Gradients agregado)</h4>
+        <p class="fine">Palabras con más atribución, sumada sobre los 15 fragmentos más influyentes de cada categoría.</p>
+        <div id="global-ig" class="rank"></div>
+      </div>
+    </div>
+    <div class="two">
+      <figure class="card flat">
+        <img src="img/text_category_evolution.png" alt="Evolución temporal de las categorías de recomendación" loading="lazy">
+        <figcaption><b>Las categorías cambian con los años.</b> C7 (pasos a nivel) estaba en el 56 % de los informes de
+          2006-2009 y desaparece después de 2022; C5 y C6 crecen. Es la causa principal de que el modelo rinda peor en 2016+
+          que en validación cruzada: aprende las proporciones del pasado.</figcaption>
+      </figure>
+      <div class="card flat prose">
+        <h4>Hallazgos que salieron de las explicaciones</h4>
+        <ul id="findings" class="findings"></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="fiable">
+  <div class="wrap">
+    <h2>¿Es fiable la explicación?</h2>
+    <p class="section-lede">Una explicación también puede estar mal. Estas pruebas comprueban que las atribuciones dependen de verdad del
+      modelo y de los datos.</p>
+    <div id="sanity" class="sanity"></div>
+    <div class="two">
+      <figure class="card flat"><img src="img/text_deletion.png" alt="Curvas de borrado de fragmentos" loading="lazy">
+        <figcaption><b>Fidelidad.</b> Quitar primero los fragmentos con más contribución hace caer la predicción mucho antes que
+          quitarlos al azar.</figcaption></figure>
+      <figure class="card flat"><img src="img/text_ig_shap_convergence.png" alt="Acuerdo entre IG y SHAP según el número de evaluaciones" loading="lazy">
+        <figcaption><b>IG contra SHAP.</b> Dos métodos distintos por palabra coinciden solo de forma moderada, y algo más cuantas más
+          evaluaciones se dan a SHAP. Por eso las palabras concretas se interpretan con cautela; los fragmentos, no.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="fra" class="band">
+  <div class="wrap">
+    <h2>Datos tabulares (FRA, EE. UU.) y el puente entre modalidades</h2>
+    <div class="two">
+      <div class="prose">
+        <p>El módulo secundario usa los partes de accidente de la Federal Railroad Administration (Form 54) para predecir la familia
+          de causa: vía, factor humano, señalización, material, otras. Se ve con él el uso más clásico de SHAP:</p>
+        <ul>
+          <li><b>Fuga de datos detectada con SHAP.</b> Con todas las variables el modelo parecía mejor, pero se apoyaba en
+            daños y víctimas, que solo se conocen después del accidente. Sin ellas empeora en el papel, pero es el modelo honesto.</li>
+          <li><b>Interacciones.</b> El efecto de la velocidad depende de la clase de vía.</li>
+          <li><b>Contrafactuales con DiCE:</b> qué tendría que cambiar para que no fuera un fallo de vía.</li>
+        </ul>
+        <div id="fra-metrics"></div>
+        <h3>El puente</h3>
+        <p>En los partes que tienen a la vez campos y narrativa se entrenaron dos modelos, uno con cada parte. Después se comparó
+          si sus explicaciones apuntan al mismo dominio de causa.</p>
+        <div id="consistency"></div>
+      </div>
+      <div>
+        <figure class="card flat"><img src="img/fra_shap_honesto.png" alt="Importancia SHAP del modelo FRA honesto" loading="lazy">
+          <figcaption>Importancia SHAP del modelo honesto (sin variables posteriores al accidente).</figcaption></figure>
+        <figure class="card flat"><img src="img/fra_shap_dependence_speed_trackclass.png" alt="Dependencia SHAP de la velocidad coloreada por clase de vía" loading="lazy">
+          <figcaption>Velocidad × clase de vía.</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="limites">
+  <div class="wrap prose narrow">
+    <h2>Límites</h2>
+    <ul class="limits">
+      <li><b>Explica el modelo, no el accidente.</b> Que un fragmento empuje «formación» no significa que el accidente se
+        debiera a la formación: significa que este modelo asocia ese texto a recomendaciones de formación.</li>
+      <li><b>Pocos datos.</b> Unos 300 informes. Las diferencias pequeñas entre modelos no son significativas y por eso se
+        dan intervalos de confianza.</li>
+      <li><b>Las etiquetas heredan las investigaciones.</b> En Angrois, la Comisión Europea señaló deficiencias en la
+        investigación de la CIAF: lo que «de verdad» se recomendó también es discutible.</li>
+      <li><b>No culpa a nadie.</b> Una predicción de «formación» o de «factor humano» no señala a ninguna persona. Los propios
+        informes de la CIAF advierten de que usarlos fuera de la prevención puede llevar a conclusiones erróneas.</li>
+      <li><b>No se pronuncia sobre investigaciones abiertas</b> (Adamuz, Urda): solo motivan el proyecto.</li>
+      <li><b>Tu informe.</b> La limpieza del texto subido es aproximada. Si no se encuentra el apartado de recomendaciones, el
+        modelo podría leerlas y la predicción sería engañosa.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>RAIL-X · Proyecto final de Explainable AI. Código, datos de origen y referencias en el
+      <a href="https://github.com/victoriaguilllen/rail-x-safety-recommendations">repositorio</a>.</p>
+    <p class="fine">Datos: CIAF (Ministerio de Transportes), ERAIL (Agencia Ferroviaria de la UE), FRA (EE. UU.). Modelos:
+      intfloat/multilingual-e5-base (en el navegador con Transformers.js), scikit-learn, Captum, SHAP. Lectura de PDF con PDF.js.</p>
+  </div>
+</footer>
+
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
