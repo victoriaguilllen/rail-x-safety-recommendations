@@ -173,3 +173,4 @@ websocket-client==1.9.2
 widgetsnbextension==4.0.16
 xgboost==3.2.0
 pytest==9.2.0
+lime==0.2.0.1

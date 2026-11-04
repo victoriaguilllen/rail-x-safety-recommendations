@@ -21,6 +21,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.labeling.agreement import CATEGORIES
+from src.text.clean import clean_recommendations
 
 INDEX = Path("data/interim/es_pdf_inventory.csv")
 SECTIONS = Path("data/interim/es_sections.jsonl")
@@ -53,8 +54,8 @@ def main() -> None:
         if col not in sections:
             sections[col] = None
     sections["text"] = sections[INPUT_SECTIONS].fillna("").agg("\n".join, axis=1).str.strip()
-    # referencias cruzadas a las recomendaciones dentro de las causas ("[VER RECOMENDACIÓN Nº 1]"): son etiqueta
-    sections["text"] = sections["text"].str.replace(r"\[\s*ver\s+recomendaci[oó]n[^\]]*\]", " ", case=False, regex=True)
+    # referencias y bloques que repiten las recomendaciones fuera de su sección (son la etiqueta): ver src/text/clean.py
+    sections["text"] = sections["text"].map(clean_recommendations)
     sections["n_words"] = sections["text"].str.split().str.len()
 
     docs = index.merge(sections[["file", "text", "n_words"]], on="file", how="inner")

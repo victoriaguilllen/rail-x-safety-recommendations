@@ -133,7 +133,45 @@ export function cleanReport(raw) {
     notes.push("No se ha encontrado un apartado «Recomendaciones» en la segunda mitad del texto. Si tu texto las incluye, quítalas: si no, el modelo las estaría leyendo.");
   }
   const before = text.length;
-  text = text.replace(/\[\s*ver\s+recomendaci[oó]n[^\]]*\]/gi, " ");
-  if (text.length !== before) notes.push("Se han quitado las referencias «[VER RECOMENDACIÓN …]».");
+  text = cleanRecommendations(text);
+  if (text.length !== before) notes.push("Se han quitado referencias y resúmenes de las recomendaciones fuera de su apartado («Ver Recomendación 64/2024-1», «Se establecen las siguientes recomendaciones…», el resumen en inglés…).");
   return { text: text.replace(/[ \t]+/g, " ").trim(), notes };
+}
+
+// Misma limpieza que src/text/clean.py (el modelo se entrenó con ella; paridad comprobada en los 357 textos).
+const W = String.raw`[\p{L}\p{N}_]`;
+const ID = String.raw`(?:n[ºo°]\.?\s*)?\d+(?:\/\d+)?(?:\s*[-–]\s*\d+)?(?![\p{L}\p{N}_ªº])`;
+const REC = String.raw`(?:recomendaci[oó]n(?:es)?(?:\s+de\s+seguridad)?|(?:safety\s+)?recommendations?)`;
+const CROSS_REF = new RegExp(String.raw`\[?\s*(?:\b(?:ver|v[eé]ase|see)\s+(?:la\s+|las\s+)?)?${REC}\s+${ID}(?:\s*(?:,|\by\b|\band\b|&)\s*(?:${REC}\s+)?${ID})*\s*\]?`, "giu");
+const BRACKET_REF = new RegExp(String.raw`\[\s*(?:ver|see)\s+${REC}[^\]]*\]`, "giu");
+const PAREN_REF = new RegExp(String.raw`\(\s*${REC}\s+n[ºo°]?s?\.?\s*\d[^)]*\)`, "giu");
+const THIS_REPORT = new RegExp(String.raw`[^.\n]*recom+endaci[^.\n]*\b(?:se\s+propone|propuesta|se\s+formula|se\s+emite|se\s+establece)[^.\n]*\ben\s+este\s+informe[^.\n]*\.?|[^.\n]*recommendation[^.\n]*\b(?:proposed|issued|made)\s+in\s+this\s+report[^.\n]*\.?`, "giu");
+const NONE_SENT = /[^.\n]*\bno\s+se\s+(?:establecen|establecieron|estiman|emiten|formulan|proponen)\s+recomendaciones[^.\n]*\.?/giu;
+const BLOCK_START = new RegExp([
+  String.raw`^\s*(?:\d+(?:\.\d+)*\.?\s+)?(?:recomendaciones(?:\s+de\s+seguridad)?|(?:saf+ety\s+)?recom+endations)\s*:?\s*$`,
+  String.raw`^.*\bse\s+(?:establecen|emiten|formulan|proponen)\s+(?:las\s+siguientes|\d+|${W}+)\s+recomendaciones`,
+  String.raw`^.*\b(?:${W}+\s+)?(?:safety\s+)?recommendations\b.*\b(?:are|were)\s+(?:proposed|issued|made|established)`].join("|"), "iu");
+const BLOCK_END = /^\s*(?:\d+\s+)?\d+(?:\.\d+)*\.?\s+[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ ,.:]{3,}$/u;
+const FOOTER = /^\s*(?:informe\s+(?:final|t[eé]cnico)\b|comisi[oó]n\s+de\s+investigaci[oó]n)/iu;
+const MAX_BLOCK = 150;
+const TABLE_HEADER = /^\s*(?:destinatario|implementador(?:\s+final)?|final|n[uú]mero|addressee|(?:final|end)\s+implementer|number|recommendation\s+text|texto\s+de\s+la\s+recomendaci[oó]n)\s*$/iu;
+const REC_ID = /(?<![\d/])\d{1,3}\/(?:20)?\d{2}\s*[-–]\s*\d{1,2}(?![\d/])/gu;
+
+function dropBlocks(text) {
+  const lines = text.split("\n"), keep = lines.map(() => true);
+  let i = 0;
+  while (i < lines.length) {
+    if (!BLOCK_START.test(lines[i])) { i++; continue; }
+    let j = lines.findIndex((l, k) => k > i && BLOCK_END.test(l));
+    if (j < 0) j = lines.length;
+    if (j - i > MAX_BLOCK) { const f = lines.findIndex((l, k) => k > i && FOOTER.test(l)); if (f >= 0) j = f; }
+    for (let k = i; k < j; k++) keep[k] = false;
+    i = j;
+  }
+  return lines.filter((l, k) => keep[k] && !TABLE_HEADER.test(l)).join("\n");
+}
+
+export function cleanRecommendations(text) {
+  return dropBlocks(text).replace(BRACKET_REF, " ").replace(PAREN_REF, " ").replace(THIS_REPORT, " ")
+    .replace(NONE_SENT, " ").replace(CROSS_REF, " ").replace(REC_ID, " ").replace(/\(\s*\)|\[\s*\]/g, " ");
 }

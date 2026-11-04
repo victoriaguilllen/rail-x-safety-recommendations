@@ -19,6 +19,7 @@
       <a href="#explorador">Explorador</a>
       <a href="#como">Cómo funciona</a>
       <a href="#global">Qué ha aprendido</a>
+      <a href="#patrones">Patrones</a>
       <a href="#fiable">¿Es fiable?</a>
       <a href="#fra">FRA y puente</a>
       <a href="#limites">Límites</a>
@@ -163,13 +164,12 @@
 
       <div class="card" id="similar-card">
         <div class="card-head"><h4>3 · A qué se parece</h4></div>
-        <p class="fine">Los informes del entrenamiento (2006-2015) más parecidos según el modelo, y lo que se recomendó en ellos.
-          Es una explicación por ejemplos: «el modelo te ve como a estos».</p>
+        <p class="fine" id="similar-note"></p>
         <div id="similar" class="similar"></div>
       </div>
 
       <div class="card" id="real-card">
-        <div class="card-head"><h4>4 · Lo que de verdad se recomendó</h4></div>
+        <div class="card-head"><h4 id="real-h">4 · Sugeridas por el modelo frente a lo que se recomendó</h4></div>
         <div id="real-recs" class="recs"></div>
         <p class="fine" id="real-note"></p>
       </div>
@@ -244,7 +244,34 @@
   </div>
 </section>
 
-<section id="fiable">
+<section id="patrones">
+  <div class="wrap">
+    <h2>Qué dicen las investigaciones</h2>
+    <p class="section-lede">Aquí la explicabilidad se usa para mirar el archivo de la CIAF, no el modelo: dónde los hallazgos y las recomendaciones
+      no cuadran y qué se repite. Son <strong>pistas para un investigador</strong>, no conclusiones: el modelo encuentra asociaciones en lo que
+      se escribió, no causas de los accidentes.</p>
+    <h3>Huecos: hallazgos sin la recomendación esperable</h3>
+    <p class="fine">Informes en los que el modelo, que no los había visto (validación cruzada), ve con mucha seguridad una categoría que el informe no
+      recomendó. El fragmento es el que más empuja esa categoría según la descomposición exacta. Puede ser un hueco real, una medida ya adoptada
+      antes del informe o un error del modelo: hay que leerlo.</p>
+    <div id="gaps" class="pats"></div>
+    <div class="two">
+      <div>
+        <h3>Recomendaciones reiteradas</h3>
+        <p class="fine">Informes cuyo texto reitera explícitamente una recomendación anterior: <span id="reit-count"></span>. Si hay que repetirla, es
+          posible que no se implantara.</p>
+        <div id="reiterations" class="recs scroll"></div>
+      </div>
+      <div>
+        <h3>Familias de recomendaciones que vuelven</h3>
+        <p class="fine">Recomendaciones casi idénticas (similitud de embeddings) emitidas en investigaciones distintas a lo largo de los años.</p>
+        <div id="families" class="pats"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="fiable" class="band">
   <div class="wrap">
     <h2>¿Es fiable la explicación?</h2>
     <p class="section-lede">Una explicación también puede estar mal. Estas pruebas comprueban que las atribuciones dependen de verdad del
@@ -261,7 +288,7 @@
   </div>
 </section>
 
-<section id="fra" class="band">
+<section id="fra">
   <div class="wrap">
     <h2>Datos tabulares (FRA, EE. UU.) y el puente entre modalidades</h2>
     <div class="two">
@@ -275,14 +302,29 @@
           <li><b>Contrafactuales con DiCE:</b> qué tendría que cambiar para que no fuera un fallo de vía.</li>
         </ul>
         <div id="fra-metrics"></div>
+      </div>
+      <div>
+        <figure class="card flat"><img src="img/fra_shap_honesto.png" alt="Importancia SHAP del modelo FRA honesto" loading="lazy">
+          <figcaption>Importancia SHAP global del modelo honesto (sin variables posteriores al accidente).</figcaption></figure>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h4>SHAP de un accidente concreto (waterfall)</h4></div>
+      <p class="fine">Accidentes de 2024-2026 (test). Para cada familia de causa, el acierto más seguro, y los dos errores más seguros. Cada barra es lo que
+        una variable suma o resta a la puntuación de la familia predicha, partiendo de la media del modelo. Fíjate en cuántas veces pesan
+        <em>State Code</em> o <em>Maximum Speed</em>: el estado o la velocidad máxima de la línea delatan el tipo de operación, y por eso se discuten
+        como atajos en el repositorio.</p>
+      <div class="chips" id="fra-pick"></div>
+      <div id="fra-wf"></div>
+    </div>
+    <div class="two">
+      <div class="prose">
         <h3>El puente</h3>
         <p>En los partes que tienen a la vez campos y narrativa se entrenaron dos modelos, uno con cada parte. Después se comparó
           si sus explicaciones apuntan al mismo dominio de causa.</p>
         <div id="consistency"></div>
       </div>
       <div>
-        <figure class="card flat"><img src="img/fra_shap_honesto.png" alt="Importancia SHAP del modelo FRA honesto" loading="lazy">
-          <figcaption>Importancia SHAP del modelo honesto (sin variables posteriores al accidente).</figcaption></figure>
         <figure class="card flat"><img src="img/fra_shap_dependence_speed_trackclass.png" alt="Dependencia SHAP de la velocidad coloreada por clase de vía" loading="lazy">
           <figcaption>Velocidad × clase de vía.</figcaption></figure>
       </div>

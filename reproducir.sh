@@ -23,7 +23,7 @@ step src.data.download_fra                  # FRA Form 54 (~250 MB)
 # --- Fase 2: etiquetas (versionadas en annotations/; regenerarlas requiere ANTHROPIC_API_KEY) -----
 mkdir -p data/processed
 cp annotations/labels_recs_llm.csv data/processed/
-[ -f data/processed/to_annotate.csv ] || cp annotations/to_annotate_template.csv data/processed/to_annotate.csv
+cp annotations/manual_annotation.csv data/processed/to_annotate.csv   # anotación manual (169 recomendaciones)
 step src.labeling.agreement                 # kappa y labels.csv si hay anotación manual; si no, avisa y sigue
 
 # --- Fase 3-4: módulo B (texto CIAF) -------------------------------------------------------------
@@ -57,6 +57,9 @@ step src.tabular.improve_fra
 
 # --- Fase 7: puente ------------------------------------------------------------------------------------
 step src.xai.consistency
+
+# --- Web (site/, GitHub Pages) -----------------------------------------------------------------------
+step src.web.export_site                    # modelos, ejemplos con IG y resultados para la web (~10 min)
 
 # --- Notebooks ---------------------------------------------------------------------------------------
 for nb in notebooks/0*.ipynb; do

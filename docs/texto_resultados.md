@@ -23,7 +23,25 @@ python -m src.text.zero_shot          # zero-shot         -> reports/text_zero_s
 
 - 376 PDFs descargados de la ERA; 299 informes con texto utilizable y etiquetas (C1-C7). Se excluyen las resoluciones `RS-*` del Pleno, que solo contienen recomendaciones. Angrois (ES-2566) queda fuera del entrenamiento y se reserva para el caso de estudio.
 - Entrada del modelo: resumen, hechos, análisis y causas. Nunca la sección de recomendaciones.
-- Etiquetas: por ahora todas del LLM (`label_source = llm`). Falta la anotación manual para calcular el kappa.
+- Etiquetas: anotación manual en la muestra estratificada (169 recomendaciones de 69 informes, `annotations/manual_annotation.csv`) y LLM en el resto. En `labels.csv` la anotación manual sustituye a la del LLM donde existe (`source = manual`).
+
+### Acuerdo manual vs LLM (`python -m src.labeling.agreement`, `reports/kappa.csv`)
+
+| Nivel | n | kappa de Cohen |
+|---|---|---|
+| Recomendación, categoría principal (8 clases con NINGUNA) | 169 | **0,918** |
+| Informe · C1 Infraestructura | 69 | 0,951 |
+| Informe · C2 Señalización | 69 | 0,889 |
+| Informe · C3 Material rodante | 69 | 0,948 |
+| Informe · C4 Formación | 69 | 1,000 |
+| Informe · C5 Procedimientos | 69 | 0,933 |
+| Informe · C6 SGS y organización | 69 | **0,756** |
+| Informe · C7 Pasos a nivel | 69 | 1,000 |
+
+- 12 desacuerdos de 169 en la categoría principal. 5 implican a C6 (3 con C4, 1 con C2, 1 con C5) y 2 son C2/C5, fronteras que la guía resuelve con reglas (regla 3, «SGS como vehículo»; regla 8, regulación). Ejemplo: ES-5060/1, que la guía usa como ejemplo de C6, la anotación manual lo pone en C4 (el contenido es la recuperación de habilitaciones del personal). Los otros 5: C2/C3 (2, ES-873), C1/C3 (2, ES-0308) y C3/C5 (1, ES-10137/3). Incluyendo las categorías secundarias, cambian las etiquetas por informe de 11 informes (6 de ellos en C6).
+- C6 es a la vez la categoría con menos acuerdo humano-LLM y la que peor predice el modelo (AUC test más bajo): su frontera es difusa también para las personas.
+- Lectura: con kappa > 0,8 en todas las categorías salvo C6, las etiquetas del LLM son utilizables; la incertidumbre de C6 se arrastra a sus métricas.
+- Todo el módulo B se regeneró con el `labels.csv` final.
 - Split temporal: train 2006-2012 (208) · validación 2013-2015 (41) · test 2016+ (49).
 - Hay dos evaluaciones: el split temporal y una CV estratificada multietiqueta de 5 folds (out-of-fold sobre 298 informes).
 - **C** se elige con una CV de 3 folds sobre train+validación. Con solo 41 informes, la validación temporal por sí sola era demasiado ruidosa para elegir C.

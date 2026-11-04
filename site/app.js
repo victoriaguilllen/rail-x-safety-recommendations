@@ -36,13 +36,23 @@ async function bin(url) { return new Float32Array(await (await fetch(url)).array
 async function json(url) { return (await fetch(url)).json(); }
 
 async function load() {
-  const [results, corpus, examples, vocab, tfidfF, embF, vecs] = await Promise.all([
+  const [results, corpus, examples, vocab, tfidfF, embF, vecs, fra] = await Promise.all([
     json("data/results.json"), json("data/corpus.json"), json("data/examples.json"), json("data/tfidf_vocab.json"),
-    bin("data/tfidf.bin"), bin("data/model_emb.bin"), bin("data/corpus_vecs.bin"),
+    bin("data/tfidf.bin"), bin("data/model_emb.bin"), bin("data/corpus_vecs.bin"), json("data/fra_cases.json"),
   ]);
-  Object.assign(S.data, { results, corpus, examples, tfidf: makeTfidf(vocab, tfidfF), emb: makeEmbModel(embF), vecs });
+  Object.assign(S.data, { results, corpus, examples, tfidf: makeTfidf(vocab, tfidfF), emb: makeEmbModel(embF), vecs, fra });
   S.data.byId = new Map(corpus.map((d, i) => [d.id, { ...d, idx: i }]));
 }
+
+// Modelos entrenados con todos los informes (2006-2026): solo para textos subidos. Los ejemplos usan el modelo
+// de la evaluación honesta (entrenado con 2006-2015), para que «no lo vio» sea verdad.
+async function loadFull() {
+  if (S.data.tfidfFull) return;
+  const [vocab, tf, emb] = await Promise.all([json("data/tfidf_full_vocab.json"), bin("data/tfidf_full.bin"), bin("data/model_emb_full.bin")]);
+  S.data.tfidfFull = makeTfidf(vocab, tf);
+  S.data.embFull = makeEmbModel(emb);
+}
+const embFor = (c) => (c.kind === "upload" ? S.data.embFull : S.data.emb);
 
 // ---------- tooltip ----------
 const tip = $("#tooltip");
@@ -165,6 +175,62 @@ function renderStatic() {
   el("p", { class: "fine" }, "«Al azar» es el mismo cálculo con las asignaciones de dominio permutadas. Las explicaciones de los dos modelos coinciden solo algo más que por azar: cada modelo encuentra su propia evidencia."));
 }
 
+// ---------- FRA: waterfall de SHAP ----------
+const FRA_NAMES = { T: "Vía", H: "Factor humano", S: "Señalización", E: "Material rodante", M: "Otros / externos" };
+function renderFra() {
+  const { cases } = S.data.fra;
+  const pick = $("#fra-pick");
+  const draw = (j) => {
+    [...pick.children].forEach((b, i) => b.classList.toggle("active", i === j));
+    const c = cases[j];
+    const steps = [{ label: "Valor base (media del modelo)", start: 0, end: c.base, base: true }];
+    let acc = c.base;
+    for (const f of c.features) { steps.push({ label: f.name, value: f.value, start: acc, end: acc + f.shap, d: f.shap }); acc += f.shap; }
+    steps.push({ label: "Resto de variables", start: acc, end: acc + c.rest, d: c.rest }); acc += c.rest;
+    steps.push({ label: `Puntuación final para «${FRA_NAMES[c.pred]}»`, start: 0, end: acc, base: true });
+    const lo = Math.min(0, ...steps.flatMap((s) => [s.start, s.end])), hi = Math.max(0, ...steps.flatMap((s) => [s.start, s.end]));
+    const x = (v) => ((v - lo) / (hi - lo)) * 100;
+    $("#fra-wf").replaceChildren(
+      el("div", { class: "wf-head" },
+        el("div", {}, el("b", {}, `Accidente del ${c.date}`), ` · causa real: ${FRA_NAMES[c.true]} · predicha: ${FRA_NAMES[c.pred]} `,
+          el("span", { class: `match ${c.true === c.pred ? "yes" : "no"}` }, c.true === c.pred ? "✓ acierto" : "✗ error")),
+        el("div", { class: "fine" }, Object.entries(c.proba).map(([k, v]) => `${FRA_NAMES[k]} ${fmt(v)}`).join(" · "))),
+      el("div", { class: "wf" }, ...steps.map((s) => {
+        const a = Math.min(x(s.start), x(s.end)), w = Math.max(Math.abs(x(s.end) - x(s.start)), 0.6);
+        const row = el("div", { class: "wf-row" },
+          el("div", { class: "wf-label" }, s.label, s.value !== undefined && s.value !== null ? el("span", { class: "fine" }, ` = ${typeof s.value === "number" ? s.value.toLocaleString("es") : s.value}`) : null),
+          el("div", { class: "wf-track" }, el("div", { class: "wf-zero", style: `left:${x(0)}%` }),
+            el("div", { class: `wf-bar ${s.base ? "base" : s.d >= 0 ? "pos" : "neg"}`, style: `left:${a}%;width:${w}%` })),
+          el("div", { class: "wf-val" }, s.base ? fmt(s.end) : `${s.d >= 0 ? "+" : ""}${fmt(s.d)}`));
+        return row;
+      })),
+      el("details", { class: "how" }, el("summary", {}, "Narrativa del parte y causa codificada"),
+        el("p", {}, el("b", {}, "Causa (FRA): "), c.cause), el("p", { class: "narr" }, c.narrative)));
+  };
+  pick.replaceChildren(...cases.map((c, j) => el("button", { class: "chip", onclick: () => draw(j) },
+    `${c.date} · ${FRA_NAMES[c.true]}${c.true === c.pred ? "" : ` → ${FRA_NAMES[c.pred]}`}`)));
+  draw(0);
+}
+
+// ---------- patrones de las investigaciones ----------
+function renderPatterns() {
+  const R = S.data.results;
+  $("#gaps").replaceChildren(...R.gaps_top.map((g) => el("div", { class: "pat" },
+    el("div", { class: "pat-top" }, el("span", { class: "mini" }, g.categoria), ` ${nameOf(g.categoria)} · `, el("b", {}, `${g.occurrence_id} (${g.year})`)),
+    el("p", { class: "fine" }, `El modelo da ${fmt(g.p_oof)} a ${g.categoria} sin haberlo visto (validación cruzada), pero el informe solo recomendó: ${g.categorias_emitidas || "nada"}.`),
+    el("blockquote", {}, `«${String(g.fragmento_evidencia).slice(0, 320)}…»`))));
+  const reit = R.reiterations.filter((r) => /reitera recomendaci/.test(r.tipo));
+  $("#reit-count").textContent = `${new Set(reit.map((r) => r.occurrence_id)).size} informes (${reit.length} menciones)`;
+  $("#reiterations").replaceChildren(...reit.map((r) => el("div", { class: "rec" },
+    el("div", {}, el("div", { class: "rid" }, r.occurrence_id), el("div", { class: "rid" }, r.year)),
+    el("div", {}, String(r.texto).slice(0, 260) + (String(r.texto).length > 260 ? "…" : ""), r.referencias_citadas ? el("span", { class: "fine" }, ` (cita: ${r.referencias_citadas})`) : null))));
+  $("#families").replaceChildren(...R.recurrent_families.map((f) => el("div", { class: "pat" },
+    el("div", { class: "pat-top" }, el("span", { class: "mini" }, f.categoria_dominante), ` ${f.n_investigaciones} investigaciones · ${f.n_recomendaciones} recomendaciones · ${f["años"]}`),
+    el("p", { class: "fine" }, f.investigaciones),
+    el("blockquote", {}, el("b", {}, `${f["año_min"]}: `), `«${String(f.ejemplo_antiguo).slice(0, 220)}…»`),
+    el("blockquote", {}, el("b", {}, `${f["año_max"]}: `), `«${String(f.ejemplo_reciente).slice(0, 220)}…»`))));
+}
+
 // ---------- ejemplos ----------
 function renderExamples() {
   const box = $("#example-list");
@@ -204,6 +270,7 @@ function setCurrent(cur) {
   const badges = [];
   if (cur.split === "angrois") badges.push(["Excluido del entrenamiento", "blue"]);
   if (cur.split === "test") badges.push(["Test 2016+: el modelo no lo vio", "blue"]);
+  if (cur.kind === "upload") badges.push(["Modelo entrenado con todos los informes (2006-2026)", "blue"]);
   badges.push([`${cur.chunks ? cur.chunks.length : chunkText(cur.text).length} fragmentos`, ""]);
   $("#r-badges").replaceChildren(...badges.map(([t, c]) => el("span", { class: `badge ${c}` }, t)));
   renderAll();
@@ -217,7 +284,7 @@ function renderAll() {
 function currentProba() {
   const c = S.cur;
   if (!c.contrib) return null;
-  return S.removed.size ? probaWithout(c.contrib, S.data.emb.b, S.removed) : c.probaEmb;
+  return S.removed.size ? probaWithout(c.contrib, embFor(c).b, S.removed) : c.probaEmb;
 }
 
 function renderPred() {
@@ -296,28 +363,51 @@ function clickChunk(i, forceSelect = false) {
   renderPred(); renderWhy();
 }
 
+const METHODS = {
+  ig: ["Integrated Gradients", "gradientes integrados desde un texto vacío (Captum, 50 pasos)"],
+  shap: ["SHAP", "valores de Shapley aproximados quitando palabras (500 evaluaciones)"],
+  lime: ["LIME", "modelo lineal local ajustado sobre 500 versiones del fragmento con palabras quitadas"],
+  tfidf: ["Modelo de palabras", "coeficientes TF-IDF del modelo de base (no explica al modelo principal)"],
+};
+S.method = "ig";
+
 function renderChunkDetail() {
   const c = S.cur, k = S.cat, i = S.sel, cat = CATEGORIES[k];
   const v = c.contrib[i][k];
-  const ig = c.ig?.[cat];
-  let body, method;
-  if (ig && ig.chunk === i) {
-    const mx = Math.max(...ig.ig.map(Math.abs));
-    body = ig.words.map((w, j) => el("span", { style: `background:${hlColor(ig.ig[j], mx)}`, title: `IG ${fmt(ig.ig[j], 4)}` }, w)).flatMap((s) => [s, " "]);
-    method = `Resaltado por Integrated Gradients (por palabra, 50 pasos; error de completitud ${fmt(ig.delta, 3)})`;
-  } else {
+  const att = c.ig?.[cat];
+  const here = att && att.chunk === i;
+  const words = c.chunks[i].split(/\s+/);
+  const available = ["tfidf", ...(here ? ["ig", ...(att.shap ? ["shap", "lime"] : [])] : [])];
+  const method = available.includes(S.method) ? S.method : (here ? "ig" : "tfidf");
+  let values;
+  if (method === "tfidf") {
     const uni = new Map(c.tf.terms[k].filter((t) => !t.term.includes(" ")).map((t) => [t.term, t.value]));
-    const mx = Math.max(...[...uni.values()].map(Math.abs));
-    body = c.chunks[i].split(/\s+/).map((w) => {
-      const t = tokenize(w)[0];
-      const val = t ? uni.get(t) : undefined;
-      return el("span", { style: val ? `background:${hlColor(val, mx)}` : "" }, w);
-    }).flatMap((s) => [s, " "]);
-    method = ig ? `Resaltado según el modelo de palabras. IG está precalculado en el fragmento ${ig.chunk + 1}: <a href="#" data-goto="${ig.chunk}">ver</a>` : "Resaltado según el modelo de palabras (IG solo está precalculado para los informes de ejemplo)";
-  }
+    values = words.map((w) => { const t = tokenize(w)[0]; return (t && uni.get(t)) || 0; });
+  } else values = att[method];
+  const mx = Math.max(...values.map(Math.abs)) || 1;
+  const body = words.map((w, j) => el("span", { style: values[j] ? `background:${hlColor(values[j], mx)}` : "", title: values[j] ? `${METHODS[method][0]}: ${fmt(values[j], 4)}` : "" }, w)).flatMap((x) => [x, " "]);
+
+  const seg = el("div", { class: "seg", role: "radiogroup", "aria-label": "Método de atribución" },
+    ...["ig", "shap", "lime", "tfidf"].map((m) => el("button", {
+      class: `seg-btn ${m === method ? "active" : ""}`, role: "radio", "aria-checked": m === method,
+      disabled: available.includes(m) ? null : "", title: available.includes(m) ? METHODS[m][1] : "no precalculado para este fragmento",
+      onclick: () => { S.method = m; renderChunkDetail(); },
+    }, METHODS[m][0])));
+  let note;
+  if (!here) {
+    note = att ? el("p", { class: "fine", html: `IG, SHAP y LIME están precalculados en el fragmento que más empuja ${cat} (el ${att.chunk + 1}): <a href="#" data-goto="${att.chunk}">ir a él</a>.` })
+      : el("p", { class: "fine" }, c.kind === "upload" ? "IG, SHAP y LIME necesitan el transformer con gradientes o miles de evaluaciones: solo están precalculados para los informes de ejemplo." : "");
+  } else if (att.agree) {
+    const a = att.agree;
+    note = el("p", { class: "fine agree" }, `Acuerdo entre métodos en este fragmento (correlación de Spearman entre las ${words.length} palabras · palabras en común en el top 10): `,
+      el("b", {}, `IG-SHAP ${fmt(a.ig_shap.spearman)} · ${a.ig_shap.top10}`), " | ", el("b", {}, `IG-LIME ${fmt(a.ig_lime.spearman)} · ${a.ig_lime.top10}`), " | ",
+      el("b", {}, `SHAP-LIME ${fmt(a.shap_lime.spearman)} · ${a.shap_lime.top10}`),
+      ". Si los métodos discrepan, ninguna palabra concreta es «la» explicación: fíate más de los fragmentos que de las palabras.");
+  } else note = el("p", { class: "fine" }, `SHAP y LIME solo se precalcularon para las categorías predichas o reales del informe.`);
   const box = el("div", { class: "box" },
-    el("div", { class: "box-head" }, el("span", {}, `Fragmento ${i + 1} de ${c.chunks.length} · contribución a ${cat}: ${v >= 0 ? "+" : ""}${fmt(v, 3)}`), el("span", { html: method })),
-    el("div", { class: "hl" }, ...body));
+    el("div", { class: "box-head" }, el("span", {}, `Fragmento ${i + 1} de ${c.chunks.length} · contribución a ${cat}: ${v >= 0 ? "+" : ""}${fmt(v, 3)}`), seg),
+    el("p", { class: "fine method-desc" }, `${METHODS[method][0]}: ${METHODS[method][1]}.${method === "ig" ? ` Error de completitud ${fmt(att.delta, 3)}.` : ""}`),
+    el("div", { class: "hl" }, ...body), note);
   box.querySelector("[data-goto]")?.addEventListener("click", (e) => { e.preventDefault(); S.sel = +e.target.dataset.goto; renderWhy(); });
   $("#chunk-detail").replaceChildren(box);
 }
@@ -332,23 +422,34 @@ function renderCf() {
     (flipped ? "<strong>El modelo cambia de decisión.</strong>" : "La decisión no cambia.");
 }
 
+function rankSimilar(c) {
+  const { corpus, vecs } = S.data;
+  // ejemplos: solo informes de entrenamiento (lo que el modelo conocía); informe subido: todo el corpus
+  const allowed = (d) => d.id !== c.id && d.split !== "angrois" && (c.kind === "upload" || d.split === "train" || d.split === "val");
+  const sims = corpus.map((d, i) => {
+    if (!allowed(d)) return -2;
+    let s = 0; for (let j = 0; j < DIM; j++) s += vecs[i * DIM + j] * c.docVec[j];
+    return s;
+  });
+  return { sims, order: [...sims.keys()].filter((i) => sims[i] > -2).sort((a, b) => sims[b] - sims[a]) };
+}
+
 function renderSimilar() {
   const c = S.cur;
   $("#similar-card").hidden = !c.docVec;
   if (!c.docVec) return;
-  const { corpus, vecs } = S.data;
-  const sims = corpus.map((d, i) => {
-    if (d.id === c.id || !(d.split === "train" || d.split === "val")) return -2;
-    let s = 0; for (let j = 0; j < DIM; j++) s += vecs[i * DIM + j] * c.docVec[j];
-    return s;
-  });
-  const top = [...sims.keys()].sort((a, b) => sims[b] - sims[a]).slice(0, 3);
-  const lo = Math.min(...sims.filter((s) => s > -2));
+  const { corpus } = S.data;
+  const { sims, order } = rankSimilar(c);
+  const top = order.slice(0, 3);
+  const lo = sims[order[order.length - 1]];
+  $("#similar-note").textContent = c.kind === "upload"
+    ? "Los informes del corpus (2006-2026) más parecidos según el modelo, y lo que se recomendó en ellos. Es una explicación por ejemplos: «el modelo te ve como a estos»."
+    : "Los informes del entrenamiento (2006-2015) más parecidos según el modelo, y lo que se recomendó en ellos. Es una explicación por ejemplos: «el modelo te ve como a estos».";
   $("#similar").replaceChildren(...top.map((i) => {
     const d = corpus[i];
     return el("div", { class: "sim" },
       el("div", { class: "sim-top" }, el("span", {}, `${d.id} · ${d.year}`), el("span", {}, `similitud ${fmt(sims[i], 3)}`)),
-      el("div", { class: "simbar" }, el("div", { style: `width:${((sims[i] - lo) / (1 - lo)) * 100}%` })),
+      el("div", { class: "simbar" }, el("div", { style: `width:${((sims[i] - lo) / (sims[top[0]] - lo || 1)) * 100}%` })),
       el("div", { class: "sim-title" }, d.title.replace(/\s*\(Spain\)\s*$/, "")),
       el("div", { class: "mini-chips" }, ...(d.labels.length ? d.labels.map((x) => el("span", { class: "mini", title: nameOf(x) }, x)) : [el("span", { class: "fine" }, "sin categorías")])),
       el("details", {}, el("summary", {}, `${d.recs.length} ${d.recs.length === 1 ? "recomendación" : "recomendaciones"}`),
@@ -356,14 +457,49 @@ function renderSimilar() {
   }));
 }
 
+// Recomendaciones sugeridas: para cada categoría que predice el modelo, las recomendaciones de esa categoría
+// emitidas en los informes pasados más parecidos. Se comparan con las reales del informe.
+function suggestions(c, perCat = 2, pool = 15) {
+  if (!c.docVec) return null;
+  const { corpus } = S.data;
+  const { sims, order } = rankSimilar(c);
+  const p = c.probaEmb || c.tf.proba;
+  const out = [];
+  CATEGORIES.forEach((cat, k) => {
+    if (p[k] < 0.5) return;
+    const recs = [];
+    for (const i of order.slice(0, pool)) {
+      for (const r of corpus[i].recs) if (r.cat === cat && recs.length < perCat && !recs.some((x) => x.text === r.text)) recs.push({ ...r, from: corpus[i].id, year: corpus[i].year, sim: sims[i] });
+      if (recs.length >= perCat) break;
+    }
+    out.push({ cat, p: p[k], recs });
+  });
+  return out;
+}
+
 function renderReal() {
   const c = S.cur;
-  $("#real-card").hidden = !c.recs;
-  if (!c.recs) return;
-  $("#real-recs").replaceChildren(...c.recs.map((r) => el("div", { class: "rec" },
-    el("div", {}, el("div", { class: "rid" }, r.id), r.cat ? el("span", { class: "mini", title: r.cat === "NINGUNA" ? "no es una recomendación" : nameOf(r.cat) }, r.cat) : null),
-    el("div", {}, r.text))));
-  $("#real-note").textContent = "Texto original de ERAIL (en inglés). Categoría: anotación manual si el informe está en la muestra anotada, LLM en el resto." +
+  const sug = suggestions(c);
+  const realCats = new Set((c.recs || []).map((r) => r.cat));
+  $("#real-card").hidden = !c.recs && !sug;
+  $("#real-h").textContent = c.recs ? "4 · Sugeridas por el modelo frente a lo que se recomendó" : "4 · Recomendaciones sugeridas";
+  const sugCol = el("div", {}, el("h5", {}, "Sugeridas (a partir de casos parecidos)"),
+    ...(sug ? (sug.length ? sug.map((g) => el("div", { class: "sug" },
+      el("div", { class: "sug-head" }, el("span", { class: "mini" }, g.cat), ` ${nameOf(g.cat)} · p = ${fmt(g.p)}`,
+        c.recs ? el("span", { class: `match ${realCats.has(g.cat) ? "yes" : "no"}` }, realCats.has(g.cat) ? "✓ se recomendó" : "✗ no se recomendó") : null),
+      ...(g.recs.length ? g.recs.map((r) => el("div", { class: "rec" }, el("div", { class: "rid" }, `${r.from}`, el("br"), r.year), el("div", {}, r.text)))
+        : [el("p", { class: "fine" }, "Ningún informe parecido tiene recomendaciones de esta categoría.")])))
+      : [el("p", { class: "fine" }, "El modelo no predice ninguna categoría por encima de 0,5.")])
+      : [el("p", { class: "fine" }, "Necesita el análisis completo (modelo principal) para buscar casos parecidos.")]));
+  const predCats = new Set(sug ? sug.map((g) => g.cat) : []);
+  const realCol = c.recs ? el("div", {}, el("h5", {}, "Lo que de verdad se recomendó"),
+    ...c.recs.map((r) => el("div", { class: "rec" },
+      el("div", {}, el("div", { class: "rid" }, r.id), r.cat ? el("span", { class: "mini", title: r.cat === "NINGUNA" ? "no es una recomendación" : nameOf(r.cat) }, r.cat) : null,
+        r.cat && r.cat !== "NINGUNA" && sug ? el("div", { class: `match ${predCats.has(r.cat) ? "yes" : "no"}` }, predCats.has(r.cat) ? "✓ predicha" : "✗ no predicha") : null),
+      el("div", {}, r.text)))) : null;
+  $("#real-recs").replaceChildren(el("div", { class: c.recs ? "two" : "" }, sugCol, realCol));
+  $("#real-note").textContent = "Las sugeridas no las redacta el modelo: son recomendaciones reales de informes anteriores parecidos, en las categorías que predice. Texto original de ERAIL (en inglés)." +
+    (c.recs ? " Categoría de las reales: anotación manual si el informe está en la muestra anotada, LLM en el resto." : "") +
     (c.id === "ES-2566" ? " En Angrois la Comisión Europea pidió una nueva investigación independiente: estas recomendaciones también son discutibles." : "");
 }
 
@@ -396,7 +532,7 @@ async function handleFile(file) {
   }
 }
 
-function analyzeUpload() {
+async function analyzeUpload() {
   const raw = $("#paste").value;
   if (raw.trim().split(/\s+/).length < 50) { $("#upload-status").textContent = "Hace falta un texto más largo (al menos 50 palabras)."; return; }
   const { text, notes } = cleanReport(raw);
@@ -405,7 +541,10 @@ function analyzeUpload() {
   $("#upload-notes").replaceChildren(...notes.map((n) => el("p", {}, n)), el("p", {}, `Texto que entra al modelo: ${words.toLocaleString("es")} palabras.`));
   $("#upload-status").textContent = "";
   document.querySelectorAll(".ex").forEach((b) => b.classList.remove("active"));
-  setCurrent({ kind: "upload", title: text.split(/\s+/).slice(0, 14).join(" ") + "…", text, tf: S.data.tfidf.explain(text) });
+  $("#upload-status").innerHTML = '<span class="spinner"></span>Cargando los modelos…';
+  await loadFull();
+  $("#upload-status").textContent = "";
+  setCurrent({ kind: "upload", title: text.split(/\s+/).slice(0, 14).join(" ") + "…", text, tf: S.data.tfidfFull.explain(text) });
   $("#result").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -439,8 +578,9 @@ async function runEmbeddings() {
       const out = await extractor(chunks.slice(i, i + 4).map((t) => "passage: " + t), { pooling: "mean", normalize: true });
       embs.push(...out.tolist());
     }
-    const contrib = S.data.emb.contributions(embs);
-    c.chunks = chunks; c.contrib = contrib; c.probaEmb = probaWithout(contrib, S.data.emb.b); c.docVec = meanNormalized(embs);
+    const model = embFor(c);
+    const contrib = model.contributions(embs);
+    c.chunks = chunks; c.contrib = contrib; c.probaEmb = probaWithout(contrib, model.b); c.docVec = meanNormalized(embs);
     status.textContent = ""; bar.hidden = true;
     S.cat = c.probaEmb.indexOf(Math.max(...c.probaEmb)); S.sel = null;
     renderAll();
@@ -466,7 +606,7 @@ function wire() {
   $("#cf-mode").addEventListener("change", (e) => { S.cfMode = e.target.checked; });
   $("#cf-reset").addEventListener("click", () => { S.removed = new Set(); renderPred(); renderWhy(); });
   $("#cf-auto").addEventListener("click", () => {
-    const r = minimalCounterfactual(S.cur.contrib, S.data.emb.b, S.cat);
+    const r = minimalCounterfactual(S.cur.contrib, embFor(S.cur).b, S.cat);
     S.removed = new Set(r.removed);
     renderPred(); renderWhy();
     if (!r.flipped) $("#cf-result").innerHTML += ` Ni quitando ${r.removed.length} fragmentos cambia: la evidencia está repartida por todo el informe.`;
@@ -482,7 +622,7 @@ function wire() {
 
 wire();
 load().then(() => {
-  renderStatic(); renderExamples();
+  renderStatic(); renderExamples(); renderFra(); renderPatterns();
   openExample(S.data.examples[0].id);
 }).catch((e) => {
   $("#example-list").textContent = `No se pudieron cargar los datos (${e.message}). Si abres el archivo directamente, sirve la carpeta con un servidor local: python -m http.server -d site`;

@@ -4,6 +4,8 @@ Proyecto final de **Explainable Artificial Intelligence** (Universidad Pontifici
 
 Sistema explicable que analiza informes de investigación de accidentes ferroviarios (CIAF, España) y predice qué categorías de recomendación de seguridad se derivan de sus hallazgos. Extensión tabular con los microdatos de accidentes de la FRA (EE. UU.). La especificación completa está en [`rail-x-proyecto.md`](rail-x-proyecto.md).
 
+**Web interactiva de explicabilidad:** https://victoriaguilllen.github.io/rail-x-safety-recommendations/ (carpeta [`site/`](site/)). Permite elegir informes de ejemplo o subir uno propio y ver la predicción, las contribuciones por fragmento, Integrated Gradients, contrafactuales e informes parecidos.
+
 > La XAI de este proyecto explica **el modelo**, no los accidentes. El sistema es una herramienta de apoyo al análisis y no hace afirmaciones sobre investigaciones abiertas.
 
 ## Instalación
@@ -70,6 +72,8 @@ python -m src.tabular.improve_fra     # variables nuevas para FRA (no mejoran)
 
 Documentación técnica: [`docs/datos.md`](docs/datos.md) (fuentes y hallazgos), [`docs/fra_variables.md`](docs/fra_variables.md) (fuga en FRA), [`docs/guia_etiquetado.md`](docs/guia_etiquetado.md), [`docs/fra_resultados.md`](docs/fra_resultados.md), [`docs/texto_resultados.md`](docs/texto_resultados.md), [`docs/consistencia_resultados.md`](docs/consistencia_resultados.md).
 
+Web (fase 8): `python -m src.web.export_site` regenera `site/data/` y `site/img/` a partir de los modelos y de `reports/`. Para verla en local: `python -m http.server -d site` y abrir http://localhost:8000. Se publica sola en GitHub Pages con [`.github/workflows/pages.yml`](.github/workflows/pages.yml) (una vez: Settings → Pages → Source: GitHub Actions). El navegador reproduce los dos modelos de texto: TF-IDF desde el vocabulario y los coeficientes exportados, y el modelo principal con Transformers.js (`Xenova/multilingual-e5-base` en fp16, mismas probabilidades que Python; la versión int8 se desvía hasta 0,18 y no se usa).
+
 Todo de una vez: `bash reproducir.sh` (3-4 h; `--rapido` omite los pasos más lentos).
 
 Tests: `python -m pytest -q` (14 tests en unos segundos; los que comprueban la fuga de las recomendaciones y la exclusión de Angrois solo se ejecutan si existen los datos derivados).
@@ -78,8 +82,10 @@ Tests: `python -m pytest -q` (14 tests en unos segundos; los que comprueban la f
 
 ```
 data/        raw/ (descargas), interim/ (texto extraído), processed/ (dataset y etiquetas)
-docs/        guía de etiquetado
-src/         data/, labeling/, text/, tabular/, xai/, utils/
+docs/        guía de etiquetado y notas técnicas de resultados
+annotations/ etiquetas versionadas (LLM y anotación manual)
+src/         data/, labeling/, text/, tabular/, xai/, web/, utils/
+site/        web estática de explicabilidad (GitHub Pages)
 notebooks/   análisis comentados
 reports/     figures/
 models/      modelos entrenados (no versionado)
@@ -89,13 +95,13 @@ models/      modelos entrenados (no versionado)
 
 - [x] Fase 0. Preparación del repositorio
 - [x] Fase 1. Viabilidad del corpus CIAF: 376 PDFs, 299 informes con texto y recomendaciones ([`docs/datos.md`](docs/datos.md))
-- [ ] Fase 2. Etiquetado: etiquetas LLM completas; **falta la anotación manual** de `data/processed/to_annotate.csv` para el kappa
+- [x] Fase 2. Etiquetado: LLM + anotación manual de 169 recomendaciones (69 informes); kappa 0,92 en la categoría principal ([`annotations/manual_annotation.csv`](annotations/manual_annotation.csv), `reports/kappa.csv`)
 - [x] Fase 3. Módulo B, modelos: TF-IDF (F1 test 0,41) y embeddings e5 (F1 test 0,59) ([`notebooks/02_modelo_texto.ipynb`](notebooks/02_modelo_texto.ipynb))
 - [x] Fase 4. Módulo B, XAI: global, local, sanity checks, enmascarado de atajos, huecos ([`notebooks/03_xai_texto.ipynb`](notebooks/03_xai_texto.ipynb))
 - [x] Fase 5. Caso Angrois ([`notebooks/05_angrois.ipynb`](notebooks/05_angrois.ipynb))
 - [x] Fase 6. Módulo A, FRA ([`notebooks/04_fra_tabular.ipynb`](notebooks/04_fra_tabular.ipynb), [`docs/fra_resultados.md`](docs/fra_resultados.md))
 - [x] Fase 7. Puente: consistencia entre modalidades ([`notebooks/06_consistencia.ipynb`](notebooks/06_consistencia.ipynb), [`docs/consistencia_resultados.md`](docs/consistencia_resultados.md))
-- [ ] Fase 8. Cierre
+- [x] Fase 8. Cierre: reproducibilidad (`reproducir.sh`, tests), web interactiva ([`site/`](site/))
 
 ## Referencias
 
@@ -111,6 +117,7 @@ models/      modelos entrenados (no versionado)
 - PyMuPDF, pdfplumber, requests, tqdm, openpyxl
 - Anthropic Python SDK (etiquetado asistido)
 - matplotlib, seaborn, Jupyter
+- Web: Transformers.js (`@huggingface/transformers` 3.5.1, Hugging Face), PDF.js 3.11.174 (Mozilla), fuentes Fraunces, Inter y JetBrains Mono (Google Fonts), GitHub Pages
 
 ### Bibliografía
 - Adebayo, J. et al. (2018). *Sanity Checks for Saliency Maps*. NeurIPS.

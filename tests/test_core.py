@@ -122,6 +122,24 @@ def test_reiteracion_y_referencia_a_expediente():
     assert PREVIOUS_REF.findall("recomendación de la CIAF 28/15-2: que se elabore") == ["28/15-2"]
 
 
+def test_clean_quita_referencias_y_bloques_de_recomendaciones():
+    from src.text.clean import clean_recommendations
+    text = ("Causa: rebase de señal. Ver Recomendación 64/2024-1, Recomendación 64/2024-2 y Recomendación 64/2024-7\n"
+            "Contributing factor [SEE RECOMMENDATION No. 2].\n"
+            "7 Recomendaciones\nSe establecen 2 recomendaciones a la AESF:\nExtender las prescripciones.\n"
+            "Comisión de Investigación de Accidentes Ferroviarios\n6 •\nImplantar calces.\n"
+            "Informe Final 108/2022\n8 CONCLUSIONS\nThe driver.\n"
+            "Recomendaciones dadas las características del suceso, no se establecen recomendaciones.\n"
+            "La Recomendación de seguridad nº 38/2017-1, que se propone en este informe, se basa en el ACI.\n"
+            "Destinatario\nNúmero\n"
+            "Según la Recomendación técnica 2/2014 de la DGF y su recomendación 5ª. (Recomendación 10/2016 – 1).")
+    out = clean_recommendations(text)
+    for leak in ("64/2024", "10/2016", "38/2017", "se basa en el ACI", "Implantar calces", "Destinatario", "( )", "SEE RECOMMENDATION", "Extender las prescripciones", "no se establecen"):
+        assert leak not in out
+    for keep in ("rebase de señal", "8 CONCLUSIONS", "The driver", "Recomendación técnica 2/2014", "recomendación 5ª"):
+        assert keep in out
+
+
 # --- Puente ---------------------------------------------------------------------------------------------
 def test_term_domains_lexico_manual():
     vocab = np.array(["broken rail", "signal", "air hose", "failed to", "grade crossing", "the train", "switch"])
@@ -138,6 +156,15 @@ def test_entrada_del_modelo_no_contiene_las_recomendaciones():
     leaks = [r.occurrence_id for r in both.itertuples()
              if len(r.sec_recomendaciones) > 200 and r.sec_recomendaciones[50:250] in r.text]
     assert leaks == [], f"la sección de recomendaciones aparece en la entrada de: {leaks}"
+
+
+@datos
+def test_entrada_del_modelo_sin_referencias_a_sus_recomendaciones():
+    data = pd.read_parquet(DATA)
+    pat = (r"(?i)(?:ver|see)\s+recom|recomendaci[oó]n\s+n?[ºo°]?\.?\s*\d+/\d+-\d|recommendation\s+(?:no\.\s*)?\d+/\d+-\d"
+           r"|se\s+establecen\s+(?:las\s+siguientes|\d+)\s+recomendaciones|no\s+se\s+establecen\s+recomendaciones")
+    leaks = data.loc[data["text"].str.contains(pat, regex=True), "occurrence_id"].tolist()
+    assert leaks == [], f"referencias a las recomendaciones en la entrada de: {leaks}"
 
 
 @datos
