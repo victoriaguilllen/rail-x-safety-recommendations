@@ -38,8 +38,7 @@ from src.labeling.agreement import CATEGORIES
 from src.labeling.make_sample import load_spanish_recommendations
 from src.text.train_baseline import ANGROIS, DATA, temporal_split
 from src.text.train_baseline import make_model as make_tfidf_model
-from src.text.train_embeddings import CHUNK_WORDS
-from src.text.train_embeddings import make_model as make_emb_model
+from src.text.train_embeddings import CHUNK_WORDS, fit_recent
 
 from src.xai.text_global import CATEGORY_NAMES
 from src.xai.text_local import TextExplainer
@@ -172,7 +171,7 @@ def main() -> None:
     keep = (data["occurrence_id"] != ANGROIS).values
     Y_all = data.loc[keep, CATEGORIES].values
     bundle = joblib.load("models/text_embeddings.joblib")
-    full = make_emb_model(bundle["C"]).fit(ex.doc_vecs[keep], Y_all)
+    full = fit_recent(bundle["C"], bundle.get("tau"), ex.doc_vecs[keep], Y_all, data.loc[keep, "year"].values)
     scaler, ovr_f = full.steps[0][1], full.steps[1][1]
     W_f = np.vstack([e.coef_[0] for e in ovr_f.estimators_]) / scaler.scale_
     b_f = np.array([e.intercept_[0] for e in ovr_f.estimators_]) - W_f @ scaler.mean_
@@ -199,6 +198,7 @@ def main() -> None:
         "model_comparison": csv_records("text_model_comparison.csv"),
         "emb_auc": csv_records("text_embeddings_auc_per_label.csv"),
         "emb_metrics": csv_records("text_embeddings_metrics.csv"),
+        "llm_comparison": csv_records("text_llm_comparison.csv") if (REPORTS / "text_llm_comparison.csv").exists() else [],
         "tfidf_metrics": csv_records("text_baseline_metrics.csv"),
         "evolution": csv_records("text_category_evolution.csv"),
         "temporal_shift": csv_records("text_temporal_shift.csv"),

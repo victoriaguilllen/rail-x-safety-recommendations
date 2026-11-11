@@ -87,7 +87,7 @@ def main() -> None:
     Y = data[CATEGORIES].values
     parts = temporal_split(data)
     tr, va, te = (parts[s].index.values for s in ("train", "val", "test"))
-    C = joblib.load("models/text_embeddings.joblib")["C"]
+    C = joblib.load("models/text_embeddings.joblib")["C_cv"]
     half = np.full(len(CATEGORIES), 0.5)
 
     base = fit(X[tr], Y[tr], C)

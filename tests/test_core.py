@@ -72,6 +72,20 @@ def test_doc_vectors_es_la_media_de_los_fragmentos():
     np.testing.assert_allclose(doc_vectors(emb, idx, 2), [[2.0, 1.0], [5.0, 5.0]])
 
 
+def test_pesos_de_recencia():
+    from src.text.train_embeddings import recency_weights
+    np.testing.assert_allclose(recency_weights([2015, 2013, 2011], 2), [1.0, np.exp(-1), np.exp(-2)])
+    np.testing.assert_allclose(recency_weights([2006, 2015], None), [1.0, 1.0])
+
+
+def test_fit_recent_con_pesos_uno_igual_que_sin_pesos():
+    from src.text.train_embeddings import fit_recent, make_model
+    rng = np.random.default_rng(0)
+    X, Y = rng.normal(size=(60, 5)), (rng.random((60, 7)) > 0.5).astype(int)
+    a = fit_recent(0.1, None, X, Y, np.full(60, 2010)).predict_proba(X)
+    np.testing.assert_allclose(a, make_model(0.1).fit(X, Y).predict_proba(X), atol=1e-6)
+
+
 def test_metrics_prediccion_perfecta():
     Y = np.array([[1, 0, 1, 0, 1, 0, 1], [0, 1, 0, 1, 0, 1, 0]] * 3)
     summary, auc = metrics(Y, Y.astype(float))

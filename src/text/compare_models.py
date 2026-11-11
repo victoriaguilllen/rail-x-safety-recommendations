@@ -37,7 +37,7 @@ def main() -> None:
     Y = data[CATEGORIES].values
 
     C_tfidf = joblib.load("models/text_baseline.joblib").steps[1][1].estimator.C
-    C_emb = joblib.load("models/text_embeddings.joblib")["C"]
+    C_emb = joblib.load("models/text_embeddings.joblib")["C_cv"]
     emb, di, _ = encode_corpus(full)
     X = doc_vectors(emb, di, len(full))[keep]
 

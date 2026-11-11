@@ -1,0 +1,17 @@
+prueba,modelo,etiquetas,n,f1_macro,f1_micro,roc_auc_macro,ventaja_vs_e5,ic95_inf,ic95_sup
+memoria: sin texto,"principal e5 (train+val, recencia)",finales,49,0.6589115646258502,0.6382978723404256,0.8149595701293066,,,
+memoria: sin texto,LLM lector (texto completo),finales,49,0.8275598961389067,0.8200836820083682,0.9462220140776271,,,
+memoria: sin texto,LLM solo identificación (fecha y lugar),finales,49,0.22025232162531933,0.4,0.5152368322225358,,,
+memoria: sin texto,LLM solo título ERAIL (tipo + fecha + lugar),finales,49,0.49195848187624736,0.55,0.7781443210052884,,,
+memoria: sin texto,línea base: LR con solo el tipo de suceso ERAIL,finales,49,0.6271028693752303,0.6558441558441559,0.6529693727654059,,,
+memoria: sin texto,línea base: prevalencia 2006-2015,finales,49,0.0,0.0,0.5,,,
+memoria: sin texto,línea base: todo positivo,finales,49,0.5070927379161048,0.5341880341880342,0.5,,,
+aporte del texto sobre el tipo de suceso,principal e5 - solo tipo (AUC macro),finales,49,,,,0.16103556939113967,0.0641282219044571,0.2596805040255429
+criterio compartido,"principal e5 (train+val, recencia)",manuales,25,0.692857142857143,0.704,0.8321876058088874,,,
+criterio compartido,LLM lector (texto completo),manuales,25,0.831787260358689,0.8245614035087719,0.9607783882783884,0.13953642115630266,0.025991572715280704,0.24834843063499587
+criterio compartido,"principal e5 (train+val, recencia)",LLM etiquetador,25,0.6970599219046425,0.704,0.8297913909126723,,,
+criterio compartido,LLM lector (texto completo),LLM etiquetador,25,0.8159863945578232,0.8070175438596491,0.9498991484705771,0.11967313483381772,0.007013106283426676,0.23120168805335053
+memoria: fecha de publicación,"principal e5 (train+val, recencia)",enviado a la ERA desde 2025,6,,0.6,,,,
+memoria: fecha de publicación,LLM lector (texto completo),enviado a la ERA desde 2025,6,,0.7878787878787878,,,,
+memoria: fecha de publicación,"principal e5 (train+val, recencia)",resto,43,,0.6439024390243903,,,,
+memoria: fecha de publicación,LLM lector (texto completo),resto,43,,0.8252427184466019,,,,

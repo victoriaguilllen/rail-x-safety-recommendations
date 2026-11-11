@@ -1,8 +1,8 @@
 categoria,top20_comun,comunes,atajos_embeddings,atajos_tfidf
-C1,7,"descarrilado, descarrilamiento, mm, parametros, tolerancia, traviesas, valores",1,0
-C2,5,"anuncio, circuito, indicacion, parada, senal",5,0
-C3,4,"eje, ejes, grasa, rotura",1,1
-C4,2,"rebase, senal",1,3
-C5,4,"cto, encargado, si, telefonema",0,1
-C6,0,,4,6
-C7,4,"arrollamiento, cruzar, imprudencia, victima",1,0
+C1,6,"carril, descarrilado, descarrilamiento, mm, traviesas, valores",2,0
+C2,0,,4,0
+C3,3,"eje, ejes, grasa",1,1
+C4,1,senal,1,5
+C5,2,"encargado, telefonema",3,0
+C6,0,,3,7
+C7,2,"paso, victima",2,0

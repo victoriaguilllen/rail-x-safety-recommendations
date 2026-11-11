@@ -44,7 +44,10 @@ if [ "$RAPIDO" != "--rapido" ]; then
   step src.xai.text_global_ig               # ~15 min
   step src.text.improve                     # variantes del modelo de texto (~30 min la primera vez)
   step src.text.zero_shot
+  step src.text.finetune                    # BETO (~25 min con MPS)
 fi
+step src.text.llm_compare                   # predicciones del LLM versionadas en annotations/
+step src.text.llm_checks                    # criterio compartido y memoria del LLM
 
 # --- Fase 6: módulo A (FRA tabular) ------------------------------------------------------------------
 step src.tabular.train_fra

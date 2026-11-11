@@ -49,7 +49,7 @@ Módulo B, texto (fases 3-4):
 ```bash
 python -m src.text.build_dataset      # texto (sin recomendaciones) + etiquetas
 python -m src.text.train_baseline     # TF-IDF + regresión logística
-python -m src.text.train_embeddings   # embeddings e5 de fragmentos + regresión logística
+python -m src.text.train_embeddings   # embeddings e5 de fragmentos + regresión logística (y modelo principal con recencia)
 python -m src.xai.text_global         # términos con más peso y atajos
 python -m src.xai.text_global_ig      # IG agregado sobre muchos fragmentos (modelo de embeddings, ~15 min)
 python -m src.text.mask_shortcuts     # enmascarar atajos y reentrenar (antes/después)
@@ -61,6 +61,9 @@ python -m src.text.compare_models     # IC95 bootstrap del test temporal
 python -m src.text.temporal_shift     # correcciones del cambio de distribución temporal
 python -m src.text.improve            # 7 variantes del modelo de texto con regla de selección previa
 python -m src.text.zero_shot          # zero-shot con las definiciones de la guía de etiquetado
+python -m src.text.finetune           # fine-tuning de BETO (~25 min con MPS)
+python -m src.text.llm_compare        # modelo principal frente a BETO y a un LLM que lee el informe
+python -m src.text.llm_checks         # ¿la ventaja del LLM es criterio compartido con el etiquetador o memoria?
 ```
 
 Puente texto-tabla en FRA (fase 7, requiere el módulo A):
@@ -76,7 +79,7 @@ Web (fase 8): `python -m src.web.export_site` regenera `site/data/` y `site/img/
 
 Todo de una vez: `bash reproducir.sh` (3-4 h; `--rapido` omite los pasos más lentos).
 
-Tests: `python -m pytest -q` (14 tests en unos segundos; los que comprueban la fuga de las recomendaciones y la exclusión de Angrois solo se ejecutan si existen los datos derivados).
+Tests: `python -m pytest -q` (18 tests en unos segundos; los que comprueban la fuga de las recomendaciones y la exclusión de Angrois solo se ejecutan si existen los datos derivados).
 
 ## Estructura
 
@@ -96,7 +99,7 @@ models/      modelos entrenados (no versionado)
 - [x] Fase 0. Preparación del repositorio
 - [x] Fase 1. Viabilidad del corpus CIAF: 376 PDFs, 299 informes con texto y recomendaciones ([`docs/datos.md`](docs/datos.md))
 - [x] Fase 2. Etiquetado: LLM + anotación manual de 169 recomendaciones (69 informes); kappa 0,92 en la categoría principal ([`annotations/manual_annotation.csv`](annotations/manual_annotation.csv), `reports/kappa.csv`)
-- [x] Fase 3. Módulo B, modelos: TF-IDF (F1 test 0,41) y embeddings e5 (F1 test 0,59) ([`notebooks/02_modelo_texto.ipynb`](notebooks/02_modelo_texto.ipynb))
+- [x] Fase 3. Módulo B, modelos: TF-IDF (F1 test 0,39), embeddings e5 entrenados con 2006-2012 (0,56) y **modelo principal**: e5 entrenado con 2006-2015 y pesos de recencia (**F1 test 0,66, AUC 0,82**). BETO 0,64; un LLM que lee el informe, 0,83 ([`notebooks/02_modelo_texto.ipynb`](notebooks/02_modelo_texto.ipynb), [`docs/texto_resultados.md`](docs/texto_resultados.md))
 - [x] Fase 4. Módulo B, XAI: global, local, sanity checks, enmascarado de atajos, huecos ([`notebooks/03_xai_texto.ipynb`](notebooks/03_xai_texto.ipynb))
 - [x] Fase 5. Caso Angrois ([`notebooks/05_angrois.ipynb`](notebooks/05_angrois.ipynb))
 - [x] Fase 6. Módulo A, FRA ([`notebooks/04_fra_tabular.ipynb`](notebooks/04_fra_tabular.ipynb), [`docs/fra_resultados.md`](docs/fra_resultados.md))

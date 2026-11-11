@@ -81,10 +81,11 @@ function renderStatic() {
   const R = S.data.results;
   const cmp = Object.fromEntries(R.model_comparison.map((r) => [r.comparacion, r]));
   const kMain = R.kappa.find((k) => k.nivel === "recomendación");
+  const deploy = R.emb_metrics.find((r) => /despliegue/.test(r.evaluacion));
   const tiles = [
     [R.n_reports, "informes de la CIAF", "2006-2026, con sus recomendaciones en ERAIL"],
     ["7", "categorías de recomendación", "un informe puede tener varias"],
-    [fmt(cmp.embeddings?.f1_test), "F1 en informes futuros (2016+)", `modelo principal; el de palabras logra ${fmt(cmp.tfidf?.f1_test)}`],
+    [fmt(deploy?.f1_macro ?? cmp.embeddings?.f1_test), "F1 en informes futuros (2016+)", `modelo principal, entrenado con 2006-2015; el de palabras logra ${fmt(cmp.tfidf?.f1_test)}`],
     [fmt(kMain?.kappa), "kappa de las etiquetas", "acuerdo entre la anotación manual y el LLM (169 recomendaciones)"],
   ];
   $("#hero-tiles").replaceChildren(...tiles.map(([n, l, s]) => el("div", { class: "tile" },
@@ -105,9 +106,15 @@ function renderStatic() {
   $("#metrics-table").replaceChildren(el("table", {},
     el("thead", {}, el("tr", {}, el("th", {}, "Modelo"), el("th", { class: "n" }, "F1 validación cruzada"), el("th", { class: "n" }, "F1 test 2016+"), el("th", { class: "n" }, "IC 95 % test"))),
     el("tbody", {},
-      el("tr", {}, el("td", {}, "TF-IDF + regresión logística (palabras)"), el("td", { class: "n" }, fmt(oof(R.tfidf_metrics))), el("td", { class: "n" }, fmt(cmp.tfidf.f1_test)), el("td", { class: "n" }, `[${fmt(cmp.tfidf.ic95_inf)}; ${fmt(cmp.tfidf.ic95_sup)}]`)),
-      el("tr", {}, el("td", {}, "Embeddings e5 + regresión logística (principal)"), el("td", { class: "n" }, fmt(oof(R.emb_metrics))), el("td", { class: "n" }, fmt(cmp.embeddings.f1_test)), el("td", { class: "n" }, `[${fmt(cmp.embeddings.ic95_inf)}; ${fmt(cmp.embeddings.ic95_sup)}]`)))),
-  el("p", { class: "fine" }, dif ? `Diferencia en test: ${fmt(dif.f1_test, 3)} [${fmt(dif.ic95_inf)}; ${fmt(dif.ic95_sup)}], bootstrap pareado de 1.000 réplicas. F1 macro: media del F1 de las 7 categorías.` : "F1 macro: media del F1 de las 7 categorías. Intervalos por bootstrap de 1.000 réplicas."));
+      el("tr", {}, el("td", {}, "TF-IDF + regresión logística (palabras, entrenado con 2006-2012)"), el("td", { class: "n" }, fmt(oof(R.tfidf_metrics))), el("td", { class: "n" }, fmt(cmp.tfidf.f1_test)), el("td", { class: "n" }, `[${fmt(cmp.tfidf.ic95_inf)}; ${fmt(cmp.tfidf.ic95_sup)}]`)),
+      el("tr", {}, el("td", {}, "Embeddings e5 + regresión logística (entrenado con 2006-2012)"), el("td", { class: "n" }, fmt(oof(R.emb_metrics))), el("td", { class: "n" }, fmt(cmp.embeddings.f1_test)), el("td", { class: "n" }, `[${fmt(cmp.embeddings.ic95_inf)}; ${fmt(cmp.embeddings.ic95_sup)}]`)))),
+  ...(R.llm_comparison?.length ? [
+    el("p", {}, "Modelo de uso real: se reentrena con 2006-2015 y da más peso a los informes recientes (un informe de hace 2 años pesa 1/e), porque las categorías cambian mucho con los años. El peso y la regularización se eligieron prediciendo 2011-2012 y 2013-2015 con los años anteriores, sin mirar 2016+. Comparación con un fine-tuning de BETO y con un LLM que lee el informe:"),
+    el("table", {},
+      el("thead", {}, el("tr", {}, el("th", {}, "Modelo"), el("th", { class: "n" }, "F1 test 2016+"), el("th", { class: "n" }, "AUC test"), el("th", { class: "n" }, "Diferencia con el principal (IC 95 %)"))),
+      el("tbody", {}, ...R.llm_comparison.map((r) => el("tr", {}, el("td", {}, r.modelo), el("td", { class: "n" }, fmt(r.f1_macro)), el("td", { class: "n" }, fmt(r.roc_auc_macro)),
+        el("td", { class: "n" }, /principal/.test(r.modelo) ? "–" : `${fmt(r.dif_vs_e5)} [${fmt(r.ic95_inf)}; ${fmt(r.ic95_sup)}]`)))))] : []),
+  el("p", { class: "fine" }, dif ? `Diferencia en test entre los dos modelos entrenados con 2006-2012: ${fmt(dif.f1_test, 3)} [${fmt(dif.ic95_inf)}; ${fmt(dif.ic95_sup)}], bootstrap pareado de 1.000 réplicas. F1 macro: media del F1 de las 7 categorías.` : "F1 macro: media del F1 de las 7 categorías. Intervalos por bootstrap de 1.000 réplicas."));
 
   // global
   const gchips = $("#global-chips");
@@ -130,17 +137,18 @@ function renderStatic() {
 
   const ev = R.evolution;
   const first = ev[0], last = ev[ev.length - 1];
-  const auc = R.emb_auc.find((a) => a.split === "test");
+  const auc = R.emb_auc.find((a) => /despliegue/.test(a.evaluacion)) || R.emb_auc.find((a) => a.split === "test");
   const weakest = auc ? CATEGORIES.reduce((a, c) => (auc[c] < auc[a] ? c : a)) : "C6";
   const masking = R.masking;
   const findings = [
     `<b>Cambio de etiquetas con el tiempo.</b> C7 pasa del ${pct(first.C7)} de los informes en ${first.periodo} al ${pct(last.C7)} en ${last.periodo}; C6 pasa del ${pct(first.C6)} al ${pct(last.C6)}. El modelo aprende las proporciones del pasado.`,
-    `<b>${weakest} es la categoría más débil</b> (AUC ${fmt(auc?.[weakest])} en test). Sus palabras con más peso en el modelo TF-IDF incluyen nombres de accidentes concretos: memoriza en vez de generalizar.`,
-    `<b>Atajos.</b> El modelo de palabras se apoya en números, fechas, organismos y lugares. Al enmascararlos el rendimiento casi no cambia (ver repositorio), lo que confirma que eran atajos prescindibles.`,
+    `<b>${weakest} es la categoría más débil</b> (AUC ${fmt(auc?.[weakest])} en test). Casi no hay informes de ${weakest} antes de 2013, y las palabras que más pesan para ella en el modelo principal (Integrated Gradients) son nombres de estaciones, puertos y empresas de casos concretos: el modelo memoriza qué accidentes tuvieron ${weakest}, no qué hallazgos llevan a ${weakest}.`,
+    `<b>Más rendimiento, explicaciones peores.</b> Dar más peso a los informes recientes sube el F1 en 2016+, pero con tan pocos informes recientes el modelo se apoya más en nombres propios de esos casos. La explicación por fragmento es más fiable que el vocabulario global.`,
+    `<b>Atajos.</b> El modelo de palabras se apoya en números, fechas, organismos y lugares. Al enmascararlos el rendimiento casi no cambia (ver repositorio): eran atajos prescindibles.`,
     `<b>Recomendaciones reiteradas.</b> ${new Set(R.reiterations.filter((r) => /recomendaci/.test(r.tipo)).map((r) => r.occurrence_id)).size} informes reiteran explícitamente recomendaciones anteriores: una posible señal de no implementación.`,
     `<b>Huecos.</b> Hay informes donde el modelo ve con mucha seguridad una categoría que no se recomendó (p. ej. hallazgos de vía sin recomendación de vía). Son candidatos a revisión, no errores demostrados.`,
   ];
-  if (!masking) findings.splice(2, 1);
+  if (!masking) findings.splice(3, 1);
   $("#findings").replaceChildren(...findings.map((h) => el("li", { html: h })));
   document.querySelector('figure img[src$="text_category_evolution.png"] + figcaption').innerHTML =
     `<b>Las categorías cambian con los años.</b> C7 (pasos a nivel) estaba en el ${pct(first.C7)} de los informes de ${first.periodo} y en el ${pct(last.C7)} de ${last.periodo}. Es la causa principal de que el modelo rinda peor en 2016+ que en validación cruzada.`;
