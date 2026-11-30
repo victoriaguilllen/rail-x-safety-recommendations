@@ -1,0 +1,11 @@
+check,valor
+deletion_auc_top,0.26489077122449284
+deletion_auc_random,0.29461137479503446
+flip_1_fragmento_pct,3.3057851239669422
+flip_frac_mediana,0.38013136288998356
+flip_nunca_pct,0.8264462809917356
+labels_random_spearman,-0.12858308362101356
+labels_random_f1_oof,0.24073296110617234
+head_random_spearman,-0.023923413612796107
+stability_spearman_mean,0.9108767563208748
+stability_spearman_min,0.8631785743830668

@@ -11,12 +11,21 @@ Pregunta: ¿miran el baseline TF-IDF y el modelo de embeddings las mismas palabr
 4. Comparación con el TF-IDF: solapamiento del top-20 (unigramas) y fracción de posibles atajos
    (mismos patrones que text_global.py) en cada top-20.
 
+5. Medida de memorización: una "palabra de caso" es la que aparece en MAX_DF_CASE informes de entrenamiento
+   o menos (nombres de estaciones, trenes o empresas de un suceso concreto). Se cuenta qué fracción del top-10
+   de cada categoría son palabras de caso: cuanto más alta, más aprende el modelo qué accidentes tenían una
+   categoría en vez de qué hallazgos llevan a ella.
+
 Uso:
-    python -m src.xai.text_global_ig      # ~15 min en CPU
+    python -m src.xai.text_global_ig                 # modelo principal (~15 min en CPU)
+    python -m src.xai.text_global_ig --anonimizado   # modelo con nombres anonimizados (src.text.train_anonymized)
 
 Salidas: reports/text_embeddings_top_words.csv (top-50 sin palabras vacías), reports/text_embeddings_words_all.csv,
-         reports/text_global_comparison.csv
+         reports/text_global_comparison.csv, reports/text_global_memorization.csv
+         (con --anonimizado, los mismos nombres con el sufijo _anon, salvo la comparación con TF-IDF)
 """
+
+import argparse
 
 import re
 import unicodedata
@@ -33,6 +42,8 @@ K_CHUNKS = 15
 IG_STEPS = 100
 MIN_CHUNKS = 3
 TOP = 20
+TOP_CASE = 10
+MAX_DF_CASE = 5
 # palabras vacías del español (y restos del prefijo): suman mucha IG solo por frecuencia
 STOPWORDS = set("""de la el en y a los las del se que por con un una para al su sus lo como es son fue ha
 han no o e u le les mas pero este esta estos estas ese esa entre sobre sin desde hasta cuando donde ya muy
@@ -64,8 +75,30 @@ def word_attributions(ig: pd.DataFrame, special: set[str], n_prefix: int) -> dic
     return words
 
 
+def document_frequency(texts) -> dict[str, int]:
+    df: dict[str, int] = {}
+    for t in texts:
+        for w in {normalize(x) for x in t.split()}:
+            df[w] = df.get(w, 0) + 1
+    return df
+
+
+def memorization(top_words: pd.DataFrame, df: dict[str, int], label: str) -> pd.DataFrame:
+    rows = []
+    for cat, g in top_words.groupby("categoria"):
+        top = g.head(TOP_CASE)
+        case = [w for w in top["palabra"] if df.get(w, 0) <= MAX_DF_CASE]
+        rows.append({"modelo": label, "categoria": cat, f"palabras_de_caso_top{TOP_CASE}": len(case),
+                     "palabras_de_caso": ", ".join(case), "top": ", ".join(top["palabra"])})
+    return pd.DataFrame(rows)
+
+
 def main() -> None:
-    ex = TextExplainer()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--anonimizado", action="store_true")
+    args = parser.parse_args()
+    suffix = "_anon" if args.anonimizado else ""
+    ex = TextExplainer("models/text_embeddings_anon.joblib" if args.anonimizado else "models/text_embeddings.joblib")
     special = set(ex.tokenizer.all_special_tokens)
     n_prefix = len(ex.tokenizer("passage:", add_special_tokens=False)["input_ids"])
     eligible = (ex.data["occurrence_id"] != ANGROIS) & (ex.data["year"] <= SPLITS["val"][1])
@@ -90,10 +123,17 @@ def main() -> None:
         rows.append(s)
         print(f"{cat}: " + ", ".join(s.loc[~s["vacia"], "palabra"].head(15)))
     top_words = pd.concat(rows)
-    top_words.to_csv("reports/text_embeddings_words_all.csv", index=False)  # todas, para reordenar sin recalcular
+    top_words.to_csv(f"reports/text_embeddings_words_all{suffix}.csv", index=False)  # todas, para reordenar sin recalcular
     top_words = top_words[~top_words["vacia"]].groupby("categoria").head(50)
     top_words["atajo"] = top_words["palabra"].map(shortcut_type)
-    top_words.to_csv("reports/text_embeddings_top_words.csv", index=False)
+    top_words.to_csv(f"reports/text_embeddings_top_words{suffix}.csv", index=False)
+
+    df = document_frequency(ex.data.loc[eligible, "text"])
+    mem = memorization(top_words, df, "anonimizado" if args.anonimizado else "principal")
+    mem.to_csv(f"reports/text_global_memorization{suffix}.csv", index=False)
+    print(mem.drop(columns="top").to_string(index=False))
+    if args.anonimizado:
+        return
 
     tfidf = pd.read_csv("reports/text_baseline_top_terms.csv")
     comp = []

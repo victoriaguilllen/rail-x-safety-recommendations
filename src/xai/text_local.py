@@ -25,14 +25,16 @@ from sentence_transformers import SentenceTransformer
 
 from src.labeling.agreement import CATEGORIES
 from src.text.train_baseline import DATA
+from src.text.anonymize import anonymize
+from src.text.train_anonymized import CACHE as ANON_CACHE
 from src.text.train_embeddings import doc_vectors, encode_corpus
 
 DEVICE = "cpu"  # Captum + MPS da problemas con algunas operaciones; para un fragmento basta la CPU
 
 
 class TextExplainer:
-    def __init__(self):
-        bundle = joblib.load("models/text_embeddings.joblib")
+    def __init__(self, model_path: str = "models/text_embeddings.joblib"):
+        bundle = joblib.load(model_path)
         pipe = bundle["model"]
         scaler, ovr = pipe.steps[0][1], pipe.steps[1][1]
         self.W = np.vstack([est.coef_[0] for est in ovr.estimators_]) / scaler.scale_  # (k, 768)
@@ -40,7 +42,14 @@ class TextExplainer:
         self.pipe = pipe
 
         self.data = pd.read_parquet(DATA)
-        self.emb, self.doc_index, self.chunks = encode_corpus(self.data)  # lee la caché; no recodifica
+        if "lexicon" in bundle:  # modelo anonimizado (src.text.train_anonymized): mismo texto que vio al entrenar
+            lexicon = set(bundle["lexicon"])
+            self.anonymize = lambda t: anonymize(t, lexicon)
+            self.data = self.data.assign(text=self.data["text"].map(self.anonymize))
+            self.emb, self.doc_index, self.chunks = encode_corpus(self.data, ANON_CACHE)
+        else:
+            self.anonymize = lambda t: t
+            self.emb, self.doc_index, self.chunks = encode_corpus(self.data)  # lee la caché; no recodifica
         self.chunks = np.array(self.chunks, dtype=object)
         self.doc_vecs = doc_vectors(self.emb, self.doc_index, len(self.data))
 

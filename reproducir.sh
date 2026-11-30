@@ -42,6 +42,9 @@ if [ "$RAPIDO" != "--rapido" ]; then
   step src.text.compare_models              # repetir para incluir embeddings enmascarados
   step src.xai.text_sanity --shap-convergence   # ~40 min
   step src.xai.text_global_ig               # ~15 min
+  step src.text.train_anonymized            # nombres anonimizados (~10 min la primera vez)
+  step src.xai.text_global_ig --anonimizado # ~15 min
+  step src.xai.text_sanity --anonimizado    # ~15 min
   step src.text.improve                     # variantes del modelo de texto (~30 min la primera vez)
   step src.text.zero_shot
   step src.text.finetune                    # BETO (~25 min con MPS)

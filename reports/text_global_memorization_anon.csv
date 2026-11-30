@@ -1,0 +1,8 @@
+modelo,categoria,palabras_de_caso_top10,palabras_de_caso,top
+anonimizado,C1,0,,"descarrilamiento, via, descarrilado, carril, pk, mm, bogie, metros, traviesas, velocidad"
+anonimizado,C2,1,bts,"nombre, num, senal, vacio, bts, estacion, parada, senales, telefonico, circulacion"
+anonimizado,C3,2,"caldeo, calentamiento","grasa, eje, caja, temperatura, cajas, caldeo, vehiculo, mantenimiento, ejes, calentamiento"
+anonimizado,C4,1,bts,"nombre, estacion, maquinista, bts, locomotora, tren, autorizacion, telefonico, consigna, personal"
+anonimizado,C5,1,bts,"ctc, estacion, trabajos, cto, bloqueo, nombre, bts, telefonema, encargado, telefonico"
+anonimizado,C6,0,,"nombre, estacion, circulacion, administrada, administrador, gestion, adif, autorizacion, general, seguridad"
+anonimizado,C7,0,,"nombre, nivel, paso, accidente, galibo, victima, carretera, suceso, provincia, viajeros"

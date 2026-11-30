@@ -1,0 +1,8 @@
+modelo,categoria,palabras_de_caso_top10,palabras_de_caso,top
+principal,C1,0,,"descarrilamiento, via, adif, carril, descarrilado, metros, traviesas, pk, 45, inspeccion"
+principal,C2,5,"bts, 25538, reina, ut470120, toro","vacio, estacion, bts, 25538, maniobra, reina, senales, renfe, ut470120, toro"
+principal,C3,1,caldeo,"grasa, eje, caja, mantenimiento, cajas, temperatura, caldeo, automotor, estado, vehiculo"
+principal,C4,3,"bts, toro, reina","estacion, bts, tren, continental, locomotora, toro, reina, habilitacion, maniobras, operaciones"
+principal,C5,2,"briviesca, bts","ctc, trabajos, estacion, briviesca, telefonico, bloqueo, bts, encargado, 58, telefonemas"
+principal,C6,4,"tardienta, bts, portuaria, puertos","estacion, gijon, puerto, tardienta, bts, barcelona, portuaria, puertos, autoridad, general"
+principal,C7,0,,"accidente, nivel, victima, paso, hendaya, suceso, madrid, hechos, viajeros, galibo"

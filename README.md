@@ -56,6 +56,9 @@ python -m src.text.mask_shortcuts     # enmascarar atajos y reentrenar (antes/de
 python -m src.xai.text_sanity         # fidelidad, randomización, estabilidad, IG vs SHAP (~15 min)
 python -m src.xai.text_sanity --shap-convergence   # acuerdo IG-SHAP según el presupuesto de SHAP (~40 min)
 python -m src.text.mask_shortcuts --embeddings     # enmascarado también en el modelo de embeddings
+python -m src.text.train_anonymized   # anonimizar nombres propios: el modelo deja de memorizar casos (~10 min)
+python -m src.xai.text_global_ig --anonimizado     # IG global del modelo anonimizado (~15 min)
+python -m src.xai.text_sanity --anonimizado        # sanity checks del modelo anonimizado (~15 min)
 python -m src.xai.text_insights       # evolución, recomendaciones recurrentes, huecos
 python -m src.text.compare_models     # IC95 bootstrap del test temporal
 python -m src.text.temporal_shift     # correcciones del cambio de distribución temporal

@@ -155,20 +155,73 @@ Modelo explicado: el principal (2006-2015 con pesos de recencia). Para cada cate
 | Cat. | Palabras principales del modelo principal (con recencia) | Sin pesos de recencia (versión anterior) | Top-20 común con TF-IDF |
 |---|---|---|---|
 | C1 | descarrilamiento, vía, *adif*, carril, descarrilado, metros, traviesas, pk, *45*, inspección | descarrilamiento, vía, descarrilado, pk, carril, mm, traviesas, km/h, inspección | 6 |
-| C2 | vacío, estación, ***bts***, ***25538***, maniobra, ***reina***, señales, *renfe*, ***ut470120***, ***toro*** | señal, asfa, vacío, *barcelona*, parada, indicación, anuncio, m4, señales | 0 |
+| C2 | vacío, estación, bts, ***25538***, maniobra, ***reina***, señales, *renfe*, ***ut470120***, ***toro*** | señal, asfa, vacío, *barcelona*, parada, indicación, anuncio, m4, señales | 0 |
 | C3 | grasa, eje, caja, mantenimiento, cajas, temperatura, caldeo, automotor, estado, vehículo | grasa, eje, cajas, mantenimiento, estado, rodamiento, caja, vehículo | 3 |
-| C4 | estación, ***bts***, tren, ***continental***, locomotora, ***toro***, ***reina***, habilitación, maniobras | ctc, señal, locomotora, horas, maquinista, auxiliar, estación, rebase, declaración | 1 |
-| C5 | ctc, trabajos, estación, ***briviesca***, telefónico, bloqueo, ***bts***, encargado, *58*, telefonemas | trabajos, ctc, cto, encargado, electrificación, trabajo, señal, semanal, telefonema | 2 |
-| C6 | estación, ***gijón***, puerto, ***tardienta***, ***bts***, *barcelona*, portuaria, puertos, autoridad | andén, vía, ***pradell***, estación, ***marcafalset***, *558049*, dos, paso, señal | 0 |
+| C4 | estación, bts, tren, ***continental***, locomotora, ***toro***, ***reina***, habilitación, maniobras | ctc, señal, locomotora, horas, maquinista, auxiliar, estación, rebase, declaración | 1 |
+| C5 | ctc, trabajos, estación, ***briviesca***, telefónico, bloqueo, bts, encargado, *58*, telefonemas | trabajos, ctc, cto, encargado, electrificación, trabajo, señal, semanal, telefonema | 2 |
+| C6 | estación, ***gijón***, puerto, ***tardienta***, bts, *barcelona*, portuaria, puertos, autoridad | andén, vía, ***pradell***, estación, ***marcafalset***, *558049*, dos, paso, señal | 0 |
 | C7 | accidente, nivel, víctima, paso, ***hendaya***, suceso, *madrid*, hechos, viajeros, gálibo | accidente, arrollamiento, vía, víctima, paso, distancia, infraestructura | 2 |
 
 En cursiva, posibles atajos (topónimos, operadores, identificadores, números); en negrita y cursiva, nombres de lugares, trenes o empresas de casos concretos.
 
-- **Hallazgo: la mejora de métricas tiene un coste en las explicaciones.** Con pesos de recencia (tau = 2 años), los informes de 2006-2010 casi no cuentan y el modelo aprende de unas pocas decenas de informes recientes. Sus palabras principales en C2, C4, C5 y C6 pasan a ser nombres de casos concretos: estaciones (Toro, Briviesca, Tardienta, Hendaya, Gijón), trenes (`25538`, `ut470120`), empresas (Continental Rail) y `bts`. Sin pesos, el vocabulario era sobre todo técnico (`asfa`, `rebase`, `declaración`, `autorización`), salvo C6 (Pradell y Marçà-Falset).
+- **Hallazgo: la mejora de métricas tiene un coste en las explicaciones.** Con pesos de recencia (tau = 2 años), los informes de 2006-2010 casi no cuentan y el modelo aprende de unas pocas decenas de informes recientes. Sus palabras principales en C2, C4, C5 y C6 pasan a ser nombres de casos concretos: estaciones (Toro, Briviesca, Tardienta, Hendaya, Gijón), trenes (`25538`, `ut470120`), empresas (Continental Rail). `bts`, que aparece en varias, no es un atajo: es el Bloqueo Telefónico Supletorio, un régimen de circulación (solo sale en 2 informes de entrenamiento). Sin pesos, el vocabulario era sobre todo técnico (`asfa`, `rebase`, `declaración`, `autorización`), salvo C6 (Pradell y Marçà-Falset).
 - **Por qué se mantiene el modelo con recencia:** la regla de selección se fijó antes (validación temporal de origen móvil) y lo elige con claridad: 0,586 frente a 0,510 sin pesos. En test rinden casi igual (F1 0,659 frente a 0,657; AUC 0,815 frente a 0,798) y los sanity checks pasan igual (sección siguiente). Cambiar de modelo por cómo se ven sus explicaciones sería otra regla elegida a posteriori. Se documenta como compromiso entre adaptarse a lo reciente y aprender por las razones correctas.
-- **El detector de atajos se queda corto:** cuenta solo 1-4 atajos por categoría, porque su lista de topónimos no incluye estaciones pequeñas (Toro, Tardienta) ni `bts`. El enmascarado tampoco los quitaría: con recencia, el texto enmascarado da 0,575 en el backtest (frente a 0,586) y 0,673 en test, dentro del ruido.
+- **El detector de atajos se queda corto:** cuenta solo 1-4 atajos por categoría, porque su lista de topónimos no incluye estaciones pequeñas (Toro, Tardienta). El enmascarado tampoco los quitaría: con recencia, el texto enmascarado da 0,575 en el backtest (frente a 0,586) y 0,673 en test, dentro del ruido.
 - **C6 sigue siendo el caso más claro de memorización.** Con muy pocos informes de C6 en el entrenamiento, el modelo aprende *qué accidentes* tenían C6, no *qué hallazgos* llevan a C6. Pradell aparece en 3 informes, **todos con C6** (ES-1437 de 2012, ES-5433 de 2017 y ES-10479 de 2023: descarrilamientos repetidos en el mismo tramo de la línea 210). Lo que para el modelo es un atajo puede ser a la vez un insight de dominio: **sucesos repetidos en el mismo tramo con recomendaciones de SGS en 2012, 2017 y 2023** (ver recurrencias). Hay que leer los tres informes antes de afirmar nada.
+- **Corrección adoptada:** anonimizar los nombres propios (sección siguiente) quita los nombres de casos sin perder acierto.
 - Implicación para la AITAT: con tan pocos informes recientes, la explicación por fragmento (qué parte del informe pesa) es más fiable que el vocabulario global. Un modelo que se reentrene con más informes de 2016+ debería ir sustituyendo nombres propios por hallazgos.
+
+## Mejora guiada por la XAI: anonimizar nombres propios (`python -m src.text.train_anonymized`)
+
+**Problema que señala la XAI.** El IG global del modelo principal (sección anterior) muestra que en C2, C4, C5 y C6 aprende nombres de casos concretos. Para medirlo sin mirar a ojo se define una **palabra de caso**: una palabra del top-10 de una categoría que aparece en 5 informes de entrenamiento o menos (`MAX_DF_CASE` en `src/xai/text_global_ig.py`). El modelo principal tiene **15 de 70** (`reports/text_global_memorization.csv`).
+
+**Corrección.** `src/text/anonymize.py` sustituye los nombres propios por `NOMBRE` y los identificadores por `NUM` antes de codificar el texto. No usa listas de topónimos, que no cubrían estaciones pequeñas como Toro o Tardienta:
+- **Nombre propio:** palabra con mayúscula inicial cuya forma en minúscula no es habitual en los informes de 2006-2015. Entran en el léxico las palabras que salen en minúscula en al menos el 20 % de sus apariciones. "Toro" sale 45 veces con mayúscula y 6 en minúscula (una máquina de vía), así que se anonimiza; "Estación" sale a menudo como "estación" y se conserva. Una palabra que no está en el léxico, como un topónimo de un informe nuevo, también se anonimiza.
+- **Siglas** (ASFA, CTC, BTS): se conservan, porque son sobre todo términos técnicos. "bts" no es un atajo, como se había supuesto: es el Bloqueo Telefónico Supletorio.
+- **Identificadores:** códigos con letras y cifras (UT470120), números de 4 o más cifras (trenes, años) y puntos kilométricos (68+042). Los números cortos (160 km/h, 15 mm) se conservan porque son contenido.
+- Tests en `tests/test_anonymize.py`.
+
+**Regla de adopción, fijada antes de ejecutar:** el modelo anonimizado sustituye al principal si su F1 medio de origen móvil es como mucho 0,02 menor. El test no decide.
+
+| Modelo (test 2016+) | C | tau | F1 origen móvil | F1 test (IC95) | AUC test |
+|---|---|---|---|---|---|
+| Principal (texto original) | 0,003 | 2 | 0,586 | 0,659 [0,54; 0,74] | 0,815 |
+| **Anonimizado** | 0,001 | 2 | 0,572 | **0,673** [0,56; 0,74] | **0,817** |
+| Diferencia (bootstrap pareado) | | | −0,014 | +0,014 [−0,01; +0,04] | +0,002 |
+
+AUC por categoría del anonimizado: C1 0,92 · C2 0,77 · C3 0,81 · C4 0,90 · **C5 0,75** (antes 0,69) · **C6 0,61** (antes 0,56) · C7 0,97. Las categorías organizativas, las que más memorizaban, mejoran; C1 y C3 bajan un poco. Todo dentro del ruido. **La regla lo adopta** (−0,014 en validación, dentro de la tolerancia).
+
+**La XAI después** (`python -m src.xai.text_global_ig --anonimizado`, `reports/text_embeddings_top_words_anon.csv`):
+
+| Cat. | Principal | Anonimizado |
+|---|---|---|
+| C2 | vacío, estación, bts, ***25538***, maniobra, ***reina***, señales, renfe, ***ut470120***, ***toro*** | nombre, num, señal, vacío, bts, estación, parada, señales, telefónico, consigna |
+| C4 | estación, bts, ***continental***, locomotora, ***toro***, ***reina***, habilitación | nombre, estación, maquinista, bts, locomotora, tren, autorización, telefónico, consigna, personal |
+| C5 | ctc, trabajos, estación, ***briviesca***, telefónico, bloqueo, bts | ctc, estación, trabajos, cto, bloqueo, nombre, bts, telefonema, encargado, telefónico |
+| C6 | estación, ***gijón***, puerto, ***tardienta***, bts, barcelona, portuaria | nombre, estación, circulación, administrada, administrador, gestión, adif, autorización, general, seguridad |
+
+- **Palabras de caso en el top-10: de 15 a 5 de 70** (`reports/text_global_memorization_anon.csv`). Las 5 que quedan son términos técnicos poco frecuentes (bts en C2, C4 y C5; caldeo y calentamiento en C3), no nombres de sucesos. C6, la categoría que más memorizaba, pasa a explicarse con "gestión", "seguridad", "administrador" y "autorización".
+- **Lo que no arregla:**
+  - El marcador `NOMBRE` está en el top de C2, C4, C5, C6 y C7. El modelo sigue usando *cuántos* nombres hay (informes con muchas estaciones y empresas implicadas), aunque ya no *cuáles*. Es una señal más débil y no identifica casos.
+  - Se cuela "adif" en C6, porque las siglas se conservan.
+  - Quedan números de tren de 3 cifras (599, 551).
+
+**Sanity checks del modelo anonimizado** (`python -m src.xai.text_sanity --anonimizado`, `reports/text_sanity_anon.csv`, `reports/text_sanity_tokens_anon.csv`):
+
+| Check | Principal | Anonimizado |
+|---|---|---|
+| Deletion (área, más contribuyentes primero / azar) | 0,265 / 0,308 | 0,265 / 0,295 |
+| Randomización de etiquetas (Spearman; F1 OOF) | 0,05; 0,21 | −0,13; 0,24 |
+| Estabilidad (Spearman medio; mínimo) | 0,88; 0,81 | **0,91; 0,86** |
+| Randomización del encoder (IG, 1 / 4 / 12 capas) | 0,54 / 0,16 / −0,02 | 0,61 / 0,20 / 0,04 |
+| Fidelidad por token (f_k completo → top IG / azar) | 3,80 → 2,02 / 3,70 | 2,44 → 1,28 / 2,32 |
+| IG frente a SHAP (Spearman; top-10 común) | 0,25; 2,4 | 0,21; 2,5 |
+
+Las explicaciones del modelo anonimizado pasan los mismos checks, con algo más de estabilidad. La conclusión sobre los niveles no cambia: el fragmento es el nivel fiable y el token, el orientativo.
+
+**Angrois** (fuera del entrenamiento): C1 0,39 · C2 0,43 · C3 0,48 · C4 0,52 · C5 0,49 · C6 0,56 · C7 0,34, frente a 0,35 · 0,41 · 0,50 · 0,48 · 0,50 · 0,57 · 0,23 del principal. Las probabilidades siguen comprimidas cerca de 0,5. Acierta 3 de 7 frente a 4 de 7, porque C4 cruza el umbral (0,48 → 0,52). Con un solo informe y valores tan próximos a 0,5 la diferencia no es interpretable.
+
+**Lectura.** La XAI encontró que el modelo aprendía *qué accidentes* tenían cada categoría. Anonimizar le obliga a aprender *qué hallazgos* llevan a ella, sin perder acierto: F1 igual o algo mejor, AUC igual y explicaciones más estables. Es el antes y el después más claro del proyecto, y para la AITAT supone un modelo que se apoya en lo que describe el informe y no en dónde ocurrió.
 
 ## Intentos de mejora del modelo con el protocolo 2006-2012 (`python -m src.text.improve`)
 

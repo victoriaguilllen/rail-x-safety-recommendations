@@ -22,6 +22,7 @@ Uso:
     python -m src.xai.text_sanity            # todo (la parte B tarda ~10-15 min en CPU)
     python -m src.xai.text_sanity --shap-convergence
     python -m src.xai.text_sanity --skip-tokens
+    python -m src.xai.text_sanity --anonimizado      # mismo análisis sobre el modelo anonimizado (sufijo _anon)
 
 Salidas: reports/text_sanity.csv, reports/text_sanity_tokens.csv, reports/text_ig_shap_convergence.csv, reports/text_counterfactual_chunks.csv,
          reports/figures/text_deletion.png
@@ -227,19 +228,22 @@ def plot_deletion(curves: pd.DataFrame) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-tokens", action="store_true")
+    parser.add_argument("--anonimizado", action="store_true", help="Modelo de src.text.train_anonymized")
     parser.add_argument("--shap-convergence", action="store_true",
                         help="Solo el estudio IG-SHAP por presupuesto (usa text_sanity_tokens.csv; ~40 min)")
     args = parser.parse_args()
     set_seed()
     rng = np.random.default_rng(SEED)
 
-    ex = TextExplainer()
+    model_path = "models/text_embeddings_anon.joblib" if args.anonimizado else "models/text_embeddings.joblib"
+    sfx = "_anon" if args.anonimizado else ""
+    ex = TextExplainer(model_path)
     if args.shap_convergence:
         conv = shap_convergence(ex, pd.read_csv("reports/text_sanity_tokens.csv"))
         conv.to_csv("reports/text_ig_shap_convergence.csv", index=False)
         print(conv.groupby("max_evals")[["spearman", "top10_overlap", "shap_unique", "n_tokens"]].mean().round(2))
         return
-    bundle = joblib.load("models/text_embeddings.joblib")
+    bundle = joblib.load(model_path)
     W, b = linear_params(bundle["model"])
     keep = (ex.data["occurrence_id"] != ANGROIS).values
     test_docs = list(np.flatnonzero(keep & ex.data["year"].between(*SPLITS["test"]).values))
@@ -248,10 +252,11 @@ def main() -> None:
 
     print("1. Fidelidad (deletion) en test")
     curves, flips = deletion(ex, test_docs, W, b, rng)
-    plot_deletion(curves)
+    if not args.anonimizado:
+        plot_deletion(curves)
     g = curves.groupby("frac")[["top", "random"]].mean()
     auc_top, auc_rand = np.trapezoid(g["top"], g.index), np.trapezoid(g["random"], g.index)
-    flips.to_csv("reports/text_counterfactual_chunks.csv", index=False)
+    flips.to_csv(f"reports/text_counterfactual_chunks{sfx}.csv", index=False)
 
     print("2. Randomización de etiquetas")
     lab = label_randomization(ex, X, Y, all_docs, bundle["C"], W, rng)
@@ -273,13 +278,13 @@ def main() -> None:
         {"check": "stability_spearman_mean", "valor": stab["spearman_mean"]},
         {"check": "stability_spearman_min", "valor": stab["spearman_min"]},
     ])
-    summary.to_csv("reports/text_sanity.csv", index=False)
+    summary.to_csv(f"reports/text_sanity{sfx}.csv", index=False)
     print(summary.round(3).to_string(index=False))
 
     if not args.skip_tokens:
         print("4-6. Checks por token (IG)")
         tokens = token_checks(ex, all_docs, rng)
-        tokens.to_csv("reports/text_sanity_tokens.csv", index=False)
+        tokens.to_csv(f"reports/text_sanity_tokens{sfx}.csv", index=False)
         print(tokens.drop(columns=["occurrence_id"]).mean(numeric_only=True).round(3).to_string())
 
 
