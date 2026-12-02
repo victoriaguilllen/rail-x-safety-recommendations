@@ -341,3 +341,11 @@ AUC por categoría (completo / hechos): C1 0,92 / 0,95, C2 0,77 / 0,69, C3 0,81 
 En la web (`--web`, cada informe con un modelo que no lo vio, mismas particiones que `export_reports`): de las categorías emitidas y respaldadas por el texto, el 90 % (257) ya las respalda el modelo de hechos y 28 solo se explican por el análisis. Cada informe tiene además un resumen de la auditoría en dos frases (generado con reglas en `site/app.js`, función `brief`).
 
 **Nota de Urda (24 h, 28/10/2026).** Con modelos entrenados con todos los informes: completo C1 0,55, C2 0,48, C3 0,44, C4 0,47, C5 0,51, C6 0,49, C7 0,32 (prácticamente el sesgo del modelo: el texto apenas mueve la puntuación); solo hechos C1 0,69, C2 0,41, C3 0,42, C4 0,27, C5 0,77, C6 0,60, C7 0,26. Es un texto fuera de la distribución de entrenamiento (sin análisis ni causas) y un solo caso sin respuesta conocida: sirve para mostrar los límites, no para validar.
+
+## Angrois como caso central y comparación con O Porriño (informe del proyecto)
+
+- **Por secciones (descomposición exacta, modelo principal):** la contribución de resumen + hechos / análisis a cada categoría, en log-odds, es C1 +0,15 / −0,15, C2 +0,03 / +0,14, C3 +0,07 / +0,25, C4 −0,03 / +0,38, C5 +0,03 / +0,21, C6 +0,09 / +0,41, C7 −0,11 / −0,32. Las cuatro categorías emitidas (C2, C3, C5, C6) salen del análisis; C4 es un posible hueco débil (p 0,52).
+- **Probabilidades:** modelo completo 3/7 decisiones; modelo de hechos 6/7 (pero con otra regularización, C 0,003 sin recencia); LLM 4/4 categorías reales.
+- **C6:** el fragmento 89 (gobierno del SGS de la empresa ferroviaria: comisiones de seguridad en la circulación, participación sindical). IG, SHAP y LIME comparten 2 palabras de su top-8; Spearman 0,19-0,28.
+- **Informes más parecidos:** O Porriño (ES-5165, 2016, similitud 0,60, comparte C2, C3, C5 y C6), Río Huerva, Ascó, Álora, Barcelona França. O Porriño repite la grabación de audio en cabina («en caso de que aún no dispongan de ellos») y el análisis de riesgos operacionales.
+- **Repetición de recomendaciones con embeddings:** la similitud e5 entre textos de recomendación está comprimida (0,86-0,94) y da muchos falsos positivos (p. ej., «no se establecen recomendaciones»), así que no se usa como métrica del archivo; solo el par de audio en cabina (0,94) es claro.

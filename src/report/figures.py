@@ -6,7 +6,9 @@ figuras muestran exactamente lo mismo que la web.
 1. memorizacion: palabras de caso en el top-10 de IG global por categoría, antes y después de anonimizar.
 2. angrois: mapa de contribuciones de los 133 fragmentos de Angrois y contrafactual (probabilidad al quitar
    los fragmentos que más respaldan cada categoría real).
-3. metodos: las palabras que más pesan en el mismo fragmento según IG, SHAP y LIME (ES-5441, C2).
+3. metodos: las palabras que más pesan en el mismo fragmento según IG, SHAP y LIME (Angrois, C6).
+7. angrois_secciones: contribución exacta de hechos y análisis a cada categoría en Angrois, y probabilidades del
+   modelo completo, del modelo de solo hechos y del LLM.
 4. hueco: ES-451, un posible hueco de C7 que el propio informe justifica.
 5. cascada: descomposición exacta de la puntuación de C2 en ES-10699, una recomendación con poco respaldo.
 6. hechos: AUC por categoría con solo los hechos frente al informe completo (src.text.early_warning) y la nota
@@ -39,14 +41,16 @@ T = {
                start="Informe típico", restp="Resto a favor", restn="Resto en contra", final="Puntuación final",
                logit="Puntuación (log-odds)", fr="Frag.", sections={"resumen": "resumen", "hechos": "hechos", "análisis": "análisis", "causas": "causas"},
                name="[nombre]", full="Informe completo", facts="Solo resumen y hechos", anal="Solo análisis y causas",
-               auc="AUC en test (2016+)", urda="Nota de Urda (24 h)"),
+               auc="AUC en test (2016+)", urda="Nota de Urda (24 h)", sec_facts="Resumen y hechos", full_s="Modelo completo", facts_s="Modelo de hechos", sec_anal="Análisis",
+               contrib_logit="Contribución a la puntuación (log-odds)"),
     "en": dict(case="Case words in the top-10", before="Original text", after="Anonymised names",
                frag="Chunk (reading order)", removed="Chunks removed\n(most supporting first)", p="Probability",
                thr="threshold", ig="Integrated Gradients", shap="SHAP", lime="LIME", attr="Attribution",
                start="Typical report", restp="Other chunks, for", restn="Other chunks, against", final="Final score",
                logit="Score (log-odds)", fr="Chunk", sections={"resumen": "summary", "hechos": "facts", "análisis": "analysis", "causas": "causes"},
                name="[name]", full="Full report", facts="Summary and facts only", anal="Analysis and causes only",
-               auc="Test AUC (2016+)", urda="Urda note (24 h)"),
+               auc="Test AUC (2016+)", urda="Urda note (24 h)", sec_facts="Summary and facts", full_s="Full model", facts_s="Facts-only model", sec_anal="Analysis",
+               contrib_logit="Contribution to the score (log-odds)"),
 }
 
 plt.rcParams.update({"font.size": 8.5, "axes.edgecolor": LINE, "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2,
@@ -146,13 +150,12 @@ def word_bars(ax, words, vals, marked, title, t, top=8):
     return [w for w, _ in best]
 
 
-def fig_methods(lang: str) -> None:
+def fig_methods(lang: str, oid: str = "ES-2566", cat: str = "C6") -> None:
     t = T[lang]
-    R = load("ES-5441")
-    # IG, SHAP y LIME del mismo fragmento y el mismo modelo (export_site los calcula para los ejemplos)
-    ig = next(e for e in json.loads(Path("site/data/examples.json").read_text()) if e["id"] == "ES-5441")["ig"]["C2"]
+    R = load(oid)
+    ig = R["ig"][cat]   # IG, SHAP y LIME del mismo fragmento y el mismo modelo
     ch = R["chunks"][ig["chunk"]]
-    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.2))
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.1))
     tops = [word_bars(ax, ch["w"], ig[m], set(ch["m"]), f"{t[m]}", t) for ax, m in zip(axes, ["ig", "shap", "lime"])]
     shared = set(tops[0]) & set(tops[1]) & set(tops[2])
     for ax in axes:
@@ -163,8 +166,46 @@ def fig_methods(lang: str) -> None:
     fig.savefig(OUT / f"metodos_{lang}.pdf")
     plt.close(fig)
     a = ig["agree"]
-    print(f"ES-5441 C2, fragmento {ig['chunk'] + 1}: Spearman IG-SHAP {a['ig_shap']['spearman']:.2f}, IG-LIME {a['ig_lime']['spearman']:.2f}, "
+    print(f"{oid} {cat}, fragmento {ig['chunk'] + 1}: Spearman IG-SHAP {a['ig_shap']['spearman']:.2f}, IG-LIME {a['ig_lime']['spearman']:.2f}, "
           f"SHAP-LIME {a['shap_lime']['spearman']:.2f}; comunes en los tres top-8: {sorted(shared)}")
+
+
+def fig_angrois_sections(lang: str) -> None:
+    t = T[lang]
+    R = load("ES-2566")
+    C, s = np.array(R["contrib"]), np.array(R["sections"])
+    facts = C[np.isin(s, ["resumen", "hechos"])].sum(0)
+    anal = C[s == "análisis"].sum(0)
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.2, 2.7), sharey=True, gridspec_kw={"width_ratios": [1.2, 1]})
+    y = np.arange(7)
+    a1.barh(y - 0.19, facts, 0.36, color=SERIES[1], label=t["sec_facts"])
+    a1.barh(y + 0.19, anal, 0.36, color=SERIES[0], label=t["sec_anal"])
+    a1.axvline(0, color=INK3, lw=0.8)
+    a1.set_yticks(y, [f"{c} {n}" for c, n in zip(CATS, NAMES[lang])])
+    for k, c in enumerate(CATS):
+        if c in R["labels"]:
+            a1.get_yticklabels()[k].set_fontweight("bold")
+    a1.invert_yaxis()
+    a1.set_xlabel(t["contrib_logit"])
+    a1.grid(axis="x", color=LINE, lw=0.6)
+    a1.set_axisbelow(True)
+    a1.legend(frameon=False, fontsize=7, loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, handlelength=1.2)
+    P, H, L = np.array(R["proba"]), np.array(R["hechos"]), np.array(R["llm"]["proba"])
+    for k in y:
+        a2.plot([min(P[k], H[k], L[k]), max(P[k], H[k], L[k])], [k, k], color=LINE, lw=2, zorder=1)
+    a2.scatter(P, y, color=SERIES[0], marker="o", s=26, zorder=3, edgecolor="white", linewidth=0.8, label=t["full_s"])
+    a2.scatter(H, y, color=SERIES[1], marker="D", s=26, zorder=3, edgecolor="white", linewidth=0.8, label=t["facts_s"])
+    a2.scatter(L, y, color=INK, marker="s", s=20, zorder=3, edgecolor="white", linewidth=0.8, label="LLM")
+    a2.axvline(0.5, color=INK3, ls=(0, (3, 3)), lw=0.9)
+    a2.set_xlim(0, 1)
+    a2.set_xlabel(t["p"])
+    a2.grid(axis="x", color=LINE, lw=0.6)
+    a2.set_axisbelow(True)
+    a2.legend(frameon=False, fontsize=7, loc="lower right", bbox_to_anchor=(1.02, 1.0), ncol=3, handletextpad=0.1, columnspacing=0.6)
+    fig.tight_layout(w_pad=1.5)
+    fig.savefig(OUT / f"angrois_secciones_{lang}.pdf")
+    plt.close(fig)
+    print(f"Angrois: hechos {np.round(facts, 2)}, análisis {np.round(anal, 2)}")
 
 
 def fig_gap(lang: str) -> None:
@@ -266,6 +307,7 @@ def main() -> None:
         fig_gap(lang)
         fig_waterfall(lang)
         fig_facts(lang)
+        fig_angrois_sections(lang)
     print(f"Figuras en {OUT}")
 
 
