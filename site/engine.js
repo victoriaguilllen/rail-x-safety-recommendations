@@ -175,3 +175,25 @@ export function cleanRecommendations(text) {
   return dropBlocks(text).replace(BRACKET_REF, " ").replace(PAREN_REF, " ").replace(THIS_REPORT, " ")
     .replace(NONE_SENT, " ").replace(CROSS_REF, " ").replace(REC_ID, " ").replace(/\(\s*\)|\[\s*\]/g, " ");
 }
+
+// ---------- Anonimización de nombres propios (misma regla que src/text/anonymize.py) ----------
+// El modelo principal se entrenó con el texto anonimizado: nombres propios -> NOMBRE, identificadores -> NUM.
+// Un nombre propio es una palabra con mayúscula inicial cuya forma en minúscula no está en el léxico de los
+// informes de entrenamiento (data/lexicon.json). Las siglas (ASFA, CTC, BTS) se conservan.
+const KEEP = new Set(["Reglamento", "General", "Circulación", "Ley", "Real", "Decreto", "Orden", "Ministerio", "Fomento",
+  "Seguridad", "Ferroviaria", "Comisión", "Investigación", "Accidentes", "Ferroviarios", "Directiva",
+  "Anexo", "Apartado", "Artículo", "Tabla", "Figura", "Foto", "Fotografía", "Croquis", "Plano"]);
+const WC = String.raw`[\p{L}\p{N}_'’/.\-]`;            // carácter de identificador (\w'’/.- de Python)
+const NB = String.raw`(?<![\p{L}\p{N}_])`;              // \b al inicio de palabra
+const NA = String.raw`(?![\p{L}\p{N}_])`;               // \b al final de palabra
+const ANON_ID = new RegExp(String.raw`${NB}\d+\+\d+${NA}|${NB}(?=[\p{L}\p{N}_])(?=${WC}*\d)(?=${WC}*[A-Za-z])${WC}+|${NB}\d{4,}${NA}`, "gu");
+const ANON_WORD = /[A-Za-zÁÉÍÓÚÜÑáéíóúüñÀÈÒÇàèòçÏï·]+/gu;
+const isLowerStr = (s) => s === s.toLowerCase() && s !== s.toUpperCase();
+const isUpperChar = (c) => c === c.toUpperCase() && c !== c.toLowerCase();
+
+export function makeAnonymizer(lexiconList) {
+  const lexicon = new Set(lexiconList);
+  const isName = (w) => w.length >= 3 && !KEEP.has(w) && isUpperChar(w[0]) && isLowerStr(w.slice(1)) && !lexicon.has(w.toLowerCase());
+  return (text) => text.replace(ANON_ID, "NUM").replace(ANON_WORD, (w) => (isName(w) ? "NOMBRE" : w))
+    .replace(/NOMBRE(?:[ \t-]+NOMBRE)+/g, "NOMBRE");
+}

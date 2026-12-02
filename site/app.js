@@ -1,5 +1,5 @@
 import {
-  CATEGORIES, DIM, chunkText, cleanReport, makeEmbModel, makeTfidf, meanNormalized, minimalCounterfactual, probaWithout, tokenize,
+  CATEGORIES, DIM, chunkText, cleanReport, makeAnonymizer, makeEmbModel, makeTfidf, meanNormalized, minimalCounterfactual, probaWithout, tokenize,
 } from "./engine.js";
 
 const TRANSFORMERS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1";
@@ -48,7 +48,9 @@ async function load() {
 // de la evaluación honesta (entrenado con 2006-2015), para que «no lo vio» sea verdad.
 async function loadFull() {
   if (S.data.tfidfFull) return;
-  const [vocab, tf, emb] = await Promise.all([json("data/tfidf_full_vocab.json"), bin("data/tfidf_full.bin"), bin("data/model_emb_full.bin")]);
+  const [vocab, tf, emb, lexicon] = await Promise.all([json("data/tfidf_full_vocab.json"), bin("data/tfidf_full.bin"),
+    bin("data/model_emb_full.bin"), json("data/lexicon.json")]);
+  S.data.anonymize = makeAnonymizer(lexicon);
   S.data.tfidfFull = makeTfidf(vocab, tf);
   S.data.embFull = makeEmbModel(emb);
 }
@@ -85,7 +87,7 @@ function renderStatic() {
   const tiles = [
     [R.n_reports, "informes de la CIAF", "2006-2026, con sus recomendaciones en ERAIL"],
     ["7", "categorías de recomendación", "un informe puede tener varias"],
-    [fmt(deploy?.f1_macro ?? cmp.embeddings?.f1_test), "F1 en informes futuros (2016+)", `modelo principal, entrenado con 2006-2015; el de palabras logra ${fmt(cmp.tfidf?.f1_test)}`],
+    [fmt(R.principal?.f1_test ?? deploy?.f1_macro), "F1 en informes futuros (2016+)", `modelo principal, entrenado con 2006-2015; el de palabras logra ${fmt(cmp.tfidf?.f1_test)}`],
     [fmt(kMain?.kappa), "kappa de las etiquetas", "acuerdo entre la anotación manual y el LLM (169 recomendaciones)"],
   ];
   $("#hero-tiles").replaceChildren(...tiles.map(([n, l, s]) => el("div", { class: "tile" },
@@ -109,7 +111,7 @@ function renderStatic() {
       el("tr", {}, el("td", {}, "TF-IDF + regresión logística (palabras, entrenado con 2006-2012)"), el("td", { class: "n" }, fmt(oof(R.tfidf_metrics))), el("td", { class: "n" }, fmt(cmp.tfidf.f1_test)), el("td", { class: "n" }, `[${fmt(cmp.tfidf.ic95_inf)}; ${fmt(cmp.tfidf.ic95_sup)}]`)),
       el("tr", {}, el("td", {}, "Embeddings e5 + regresión logística (entrenado con 2006-2012)"), el("td", { class: "n" }, fmt(oof(R.emb_metrics))), el("td", { class: "n" }, fmt(cmp.embeddings.f1_test)), el("td", { class: "n" }, `[${fmt(cmp.embeddings.ic95_inf)}; ${fmt(cmp.embeddings.ic95_sup)}]`)))),
   ...(R.llm_comparison?.length ? [
-    el("p", {}, "Modelo de uso real: se reentrena con 2006-2015 y da más peso a los informes recientes (un informe de hace 2 años pesa 1/e), porque las categorías cambian mucho con los años. El peso y la regularización se eligieron prediciendo 2011-2012 y 2013-2015 con los años anteriores, sin mirar 2016+. Comparación con un fine-tuning de BETO y con un LLM que lee el informe:"),
+    el("p", {}, "Modelo de uso real: se reentrena con 2006-2015, da más peso a los informes recientes (un informe de hace 2 años pesa 1/e), porque las categorías cambian mucho con los años, y lee el texto con los nombres propios anonimizados (estaciones, trenes y empresas pasan a NOMBRE), para que no memorice casos concretos. El peso y la regularización se eligieron prediciendo 2011-2012 y 2013-2015 con los años anteriores, sin mirar 2016+. Comparación con el mismo modelo sin anonimizar, con un fine-tuning de BETO y con un LLM que lee el informe:"),
     el("table", {},
       el("thead", {}, el("tr", {}, el("th", {}, "Modelo"), el("th", { class: "n" }, "F1 test 2016+"), el("th", { class: "n" }, "AUC test"), el("th", { class: "n" }, "Diferencia con el principal (IC 95 %)"))),
       el("tbody", {}, ...R.llm_comparison.map((r) => el("tr", {}, el("td", {}, r.modelo), el("td", { class: "n" }, fmt(r.f1_macro)), el("td", { class: "n" }, fmt(r.roc_auc_macro)),
@@ -128,22 +130,27 @@ function renderStatic() {
       el("div", { class: "bar", style: `width:${(t.coef / mx) * 100}%` }))));
     const iw = R.ig_top_words.filter((t) => t.categoria === c).slice(0, 12);
     const mi = Math.max(...iw.map((t) => t.ig_total));
+    const before = (R.ig_top_words_before || []).filter((t) => t.categoria === c).slice(0, 10).map((t) => t.palabra);
+    const mem = Object.fromEntries((R.memorization || []).filter((m) => m.categoria === c).map((m) => [m.modelo, m]));
     $("#global-ig").replaceChildren(...iw.map((t) => el("div", { class: "rk" },
-      el("span", {}, t.palabra, t.atajo ? el("span", { class: "tag warn" }, "atajo") : null),
-      el("div", { class: "bar", style: `width:${(t.ig_total / mi) * 100}%` }))));
+      el("span", {}, t.palabra, /^(nombre|num)$/.test(t.palabra) ? el("span", { class: "tag" }, "marcador") : null),
+      el("div", { class: "bar", style: `width:${(t.ig_total / mi) * 100}%` }))),
+      ...(before.length ? [el("p", { class: "fine" }, el("b", {}, "Antes de anonimizar: "), before.join(", "),
+        mem.principal ? ` (${mem.principal.palabras_de_caso_top10} palabras de caso en el top-10; después, ${mem.anonimizado?.palabras_de_caso_top10 ?? "–"})` : "")] : []));
   };
   gchips.replaceChildren(...CATEGORIES.map((c, k) => el("button", { class: "chip", role: "radio", onclick: () => drawGlobal(k) }, el("b", {}, c), nameOf(c))));
   drawGlobal(5);
 
   const ev = R.evolution;
   const first = ev[0], last = ev[ev.length - 1];
-  const auc = R.emb_auc.find((a) => /despliegue/.test(a.evaluacion)) || R.emb_auc.find((a) => a.split === "test");
+  const auc = R.principal?.auc || R.emb_auc.find((a) => /despliegue/.test(a.evaluacion)) || R.emb_auc.find((a) => a.split === "test");
   const weakest = auc ? CATEGORIES.reduce((a, c) => (auc[c] < auc[a] ? c : a)) : "C6";
   const masking = R.masking;
+  const caseWords = (M) => (R.memorization || []).filter((m) => m.modelo === M).reduce((a, m) => a + m.palabras_de_caso_top10, 0);
   const findings = [
     `<b>Cambio de etiquetas con el tiempo.</b> C7 pasa del ${pct(first.C7)} de los informes en ${first.periodo} al ${pct(last.C7)} en ${last.periodo}; C6 pasa del ${pct(first.C6)} al ${pct(last.C6)}. El modelo aprende las proporciones del pasado.`,
-    `<b>${weakest} es la categoría más débil</b> (AUC ${fmt(auc?.[weakest])} en test). Casi no hay informes de ${weakest} antes de 2013, y las palabras que más pesan para ella en el modelo principal (Integrated Gradients) son nombres de estaciones, puertos y empresas de casos concretos: el modelo memoriza qué accidentes tuvieron ${weakest}, no qué hallazgos llevan a ${weakest}.`,
-    `<b>Más rendimiento, explicaciones peores.</b> Dar más peso a los informes recientes sube el F1 en 2016+, pero con tan pocos informes recientes el modelo se apoya más en nombres propios de esos casos. La explicación por fragmento es más fiable que el vocabulario global.`,
+    `<b>${weakest} es la categoría más débil</b> (AUC ${fmt(auc?.[weakest])} en test). Casi no hay informes de ${weakest} antes de 2013: el modelo tiene muy pocos ejemplos de los que aprender.`,
+    `<b>El modelo memorizaba casos concretos, y se corrigió.</b> Integrated Gradients mostró que, para C2, C4, C5 y C6, las palabras que más pesaban eran nombres de estaciones, trenes y empresas (Toro, Tardienta, el tren 25538…): aprendía qué accidentes tuvieron cada categoría, no qué hallazgos llevan a ella. Al anonimizar los nombres propios, las palabras de caso en el top-10 bajan de ${caseWords("principal")} a ${caseWords("anonimizado")} de 70 y el F1 en 2016+ no empeora (${fmt(R.anon_comparison?.[0]?.f1_test)} → ${fmt(R.principal?.f1_test)}).`,
     `<b>Atajos.</b> El modelo de palabras se apoya en números, fechas, organismos y lugares. Al enmascararlos el rendimiento casi no cambia (ver repositorio): eran atajos prescindibles.`,
     `<b>Recomendaciones reiteradas.</b> ${new Set(R.reiterations.filter((r) => /recomendaci/.test(r.tipo)).map((r) => r.occurrence_id)).size} informes reiteran explícitamente recomendaciones anteriores: una posible señal de no implementación.`,
     `<b>Huecos.</b> Hay informes donde el modelo ve con mucha seguridad una categoría que no se recomendó (p. ej. hallazgos de vía sin recomendación de vía). Son candidatos a revisión, no errores demostrados.`,
@@ -578,7 +585,8 @@ async function runEmbeddings() {
       const tryDevice = async (device) => pipeline("feature-extraction", ENCODER, { dtype: "fp16", device, progress_callback });
       try { extractor = navigator.gpu ? await tryDevice("webgpu") : await tryDevice("wasm"); } catch { extractor = await tryDevice("wasm"); }
     }
-    const chunks = chunkText(c.text);
+    // el modelo principal se entrenó con los nombres propios anonimizados: el texto subido se anonimiza igual
+    const chunks = chunkText(c.kind === "upload" ? S.data.anonymize(c.text) : c.text);
     const embs = [];
     for (let i = 0; i < chunks.length; i += 4) {
       status.textContent = `Codificando fragmentos: ${i} de ${chunks.length}`;

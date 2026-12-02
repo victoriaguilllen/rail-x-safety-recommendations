@@ -4,7 +4,7 @@ Proyecto final de **Explainable Artificial Intelligence** (Universidad Pontifici
 
 Sistema explicable que analiza informes de investigación de accidentes ferroviarios (CIAF, España) y predice qué categorías de recomendación de seguridad se derivan de sus hallazgos. Extensión tabular con los microdatos de accidentes de la FRA (EE. UU.). La especificación completa está en [`rail-x-proyecto.md`](rail-x-proyecto.md).
 
-**Web interactiva de explicabilidad:** https://victoriaguilllen.github.io/rail-x-safety-recommendations/ (carpeta [`site/`](site/)). Permite elegir informes de ejemplo o subir uno propio y ver la predicción, las contribuciones por fragmento, Integrated Gradients, contrafactuales e informes parecidos.
+**Web interactiva de explicabilidad:** https://victoriaguilllen.github.io/rail-x-safety-recommendations/ (carpeta [`site/`](site/)). Permite elegir informes de ejemplo o subir uno propio (se anonimiza en el navegador igual que en Python) y ver la predicción, las contribuciones por fragmento, Integrated Gradients, contrafactuales e informes parecidos.
 
 > La XAI de este proyecto explica **el modelo**, no los accidentes. El sistema es una herramienta de apoyo al análisis y no hace afirmaciones sobre investigaciones abiertas.
 
@@ -102,7 +102,7 @@ models/      modelos entrenados (no versionado)
 - [x] Fase 0. Preparación del repositorio
 - [x] Fase 1. Viabilidad del corpus CIAF: 376 PDFs, 299 informes con texto y recomendaciones ([`docs/datos.md`](docs/datos.md))
 - [x] Fase 2. Etiquetado: LLM + anotación manual de 169 recomendaciones (69 informes); kappa 0,92 en la categoría principal ([`annotations/manual_annotation.csv`](annotations/manual_annotation.csv), `reports/kappa.csv`)
-- [x] Fase 3. Módulo B, modelos: TF-IDF (F1 test 0,39), embeddings e5 entrenados con 2006-2012 (0,56) y **modelo principal**: e5 entrenado con 2006-2015 y pesos de recencia (**F1 test 0,66, AUC 0,82**). BETO 0,64; un LLM que lee el informe, 0,83 ([`notebooks/02_modelo_texto.ipynb`](notebooks/02_modelo_texto.ipynb), [`docs/texto_resultados.md`](docs/texto_resultados.md))
+- [x] Fase 3. Módulo B, modelos: TF-IDF (F1 test 0,39), embeddings e5 entrenados con 2006-2012 (0,56) y **modelo principal**: e5 entrenado con 2006-2015, pesos de recencia y nombres propios anonimizados (**F1 test 0,67, AUC 0,82**; sin anonimizar, 0,66). BETO 0,64; un LLM que lee el informe, 0,83 ([`notebooks/02_modelo_texto.ipynb`](notebooks/02_modelo_texto.ipynb), [`docs/texto_resultados.md`](docs/texto_resultados.md))
 - [x] Fase 4. Módulo B, XAI: global, local, sanity checks, enmascarado de atajos, huecos ([`notebooks/03_xai_texto.ipynb`](notebooks/03_xai_texto.ipynb))
 - [x] Fase 5. Caso Angrois ([`notebooks/05_angrois.ipynb`](notebooks/05_angrois.ipynb))
 - [x] Fase 6. Módulo A, FRA ([`notebooks/04_fra_tabular.ipynb`](notebooks/04_fra_tabular.ipynb), [`docs/fra_resultados.md`](docs/fra_resultados.md))

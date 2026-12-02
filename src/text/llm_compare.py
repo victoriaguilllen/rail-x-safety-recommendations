@@ -44,6 +44,8 @@ BETO_VAL = Path("reports/text_finetune_val_proba.npy")
 BETO_TRVA = Path("reports/text_finetune_trva_test_proba.npy")
 E5_DEPLOY = Path("reports/text_embeddings_trva_test_proba.npy")
 OUT = Path("reports/text_llm_comparison.csv")
+ANON = Path("reports/text_embeddings_anon_test_proba.npy")
+PRINCIPAL = "e5-base + LR, nombres anonimizados (principal: train+val, recencia)"
 
 
 def main() -> None:
@@ -58,7 +60,10 @@ def main() -> None:
     emb, di, _ = encode_corpus(full)
     va = parts["val"].index.values
     e5_old = run("e5", doc_vectors(emb, di, len(full))[keep], data, emb_model, C_GRID, parts)
-    models = {"e5-base + LR (principal: train+val, recencia)": np.load(E5_DEPLOY),
+    models = {}
+    if ANON.exists():  # modelo principal desde el 30/11/2026: nombres propios anonimizados (src.text.train_anonymized)
+        models[PRINCIPAL] = np.load(ANON)
+    models |= {"e5-base + LR (texto original, train+val, recencia)" if ANON.exists() else PRINCIPAL: np.load(E5_DEPLOY),
               "e5-base + LR (solo train)": e5_old["test"],
               "TF-IDF + LR (baseline, solo train)": run("tfidf", data["text"], data, tfidf_model, C_GRID_TFIDF, parts)["test"]}
     if BETO.exists():
@@ -75,7 +80,7 @@ def main() -> None:
         f1v = {n: metrics(Y[va], P)[0]["f1_macro"] for n, P in
                {"e5": e5_va, "BETO": beto_va, "conjunto": (e5_va + beto_va) / 2}.items()}
         print("F1 de validación (modelos entrenados con train):", {k: round(v, 3) for k, v in f1v.items()})
-        models["conjunto e5 + BETO (train+val)"] = (models["e5-base + LR (principal: train+val, recencia)"] + models["BETO fine-tuning (train+val)"]) / 2
+        models["conjunto e5 + BETO (train+val)"] = (np.load(E5_DEPLOY) + models["BETO fine-tuning (train+val)"]) / 2
         chosen_ensemble = f1v["conjunto"] > max(f1v["e5"], f1v["BETO"]) + 0.01
     llm = pd.read_csv(LLM).set_index("occurrence_id")
     ids = data["occurrence_id"].iloc[te]
@@ -86,7 +91,7 @@ def main() -> None:
 
     boot = [np.random.default_rng(SEED + i).integers(0, len(te), len(te)) for i in range(N_BOOT)]
     f1 = lambda Yt, P: metrics(Yt, P)[0]["f1_macro"]
-    base = models["e5-base + LR (principal: train+val, recencia)"]
+    base = models[PRINCIPAL]
     rows = []
     for name, P in models.items():
         s, auc = metrics(Y[te], P)

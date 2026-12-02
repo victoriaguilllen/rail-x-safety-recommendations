@@ -221,6 +221,8 @@ Las explicaciones del modelo anonimizado pasan los mismos checks, con algo más 
 
 **Angrois** (fuera del entrenamiento): C1 0,39 · C2 0,43 · C3 0,48 · C4 0,52 · C5 0,49 · C6 0,56 · C7 0,34, frente a 0,35 · 0,41 · 0,50 · 0,48 · 0,50 · 0,57 · 0,23 del principal. Las probabilidades siguen comprimidas cerca de 0,5. Acierta 3 de 7 frente a 4 de 7, porque C4 cruza el umbral (0,48 → 0,52). Con un solo informe y valores tan próximos a 0,5 la diferencia no es interpretable.
 
+**Adopción en el resto del proyecto (2/12/2026).** `reports/text_llm_comparison.csv` usa el anonimizado como principal: F1 0,673 frente a 0,659 del original (diferencia −0,015 [−0,04; +0,01]), 0,635 de BETO y 0,828 del LLM, que sigue siendo significativamente mejor (+0,16 [+0,08; +0,24]). La web (`src.web.export_site`) explica el modelo anonimizado: exporta su léxico (`site/data/lexicon.json`), y `site/engine.js` anonimiza los informes subidos con la misma regla. La paridad JavaScript-Python es exacta en los 299 textos. El TF-IDF sigue leyendo el texto original. Los notebooks 03 y 05 y el análisis de huecos (`text_insights`) siguen con el modelo original.
+
 **Lectura.** La XAI encontró que el modelo aprendía *qué accidentes* tenían cada categoría. Anonimizar le obliga a aprender *qué hallazgos* llevan a ella, sin perder acierto: F1 igual o algo mejor, AUC igual y explicaciones más estables. Es el antes y el después más claro del proyecto, y para la AITAT supone un modelo que se apoya en lo que describe el informe y no en dónde ocurrió.
 
 ## Intentos de mejora del modelo con el protocolo 2006-2012 (`python -m src.text.improve`)

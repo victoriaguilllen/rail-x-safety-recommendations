@@ -158,7 +158,8 @@
           <p>El <strong>contrafactual</strong> responde a «¿y si el informe no tuviera estos fragmentos?». Es exacto: se recalcula la
             media sin ellos. Si quitar pocos fragmentos cambia la decisión, la predicción depende de muy poco texto.</p>
           <p>Las <strong>palabras TF-IDF</strong> son del modelo de base, que pondera cada palabra o par de palabras. Sirven de
-            contraste: suele apoyarse en nombres propios, fechas y números (atajos), algo que el modelo principal hace menos.</p>
+            contraste: suele apoyarse en nombres propios, fechas y números (atajos). El modelo principal no los ve: lee el texto
+            con los nombres propios sustituidos por NOMBRE y los identificadores por NUM, y por eso aparecen así en los fragmentos.</p>
         </details>
       </div>
 
@@ -225,7 +226,9 @@
       </div>
       <div class="card flat">
         <h4>Modelo principal (Integrated Gradients agregado)</h4>
-        <p class="fine">Palabras con más atribución, sumada sobre los 15 fragmentos más influyentes de cada categoría.</p>
+        <p class="fine">Palabras con más atribución, sumada sobre los 15 fragmentos más influyentes de cada categoría. El
+          modelo lee el texto con los nombres propios anonimizados: <span class="tag">marcador</span> NOMBRE o NUM indica que pesa
+          que haya nombres o identificadores, pero no cuáles.</p>
         <div id="global-ig" class="rank"></div>
       </div>
     </div>

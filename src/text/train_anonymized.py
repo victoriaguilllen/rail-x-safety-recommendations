@@ -17,7 +17,7 @@ Uso:
 
 Salidas:
     data/interim/chunk_embeddings_anon.npz
-    reports/text_anon_recency_selection.csv, reports/text_anon_comparison.csv
+    reports/text_anon_recency_selection.csv, reports/text_anon_comparison.csv, reports/text_embeddings_anon_test_proba.npy
     models/text_embeddings_anon.joblib         (incluye el léxico para anonimizar informes nuevos)
 """
 
@@ -35,6 +35,7 @@ from src.utils.seed import SEED, set_seed
 
 CACHE = Path("data/interim/chunk_embeddings_anon.npz")
 MODEL = Path("models/text_embeddings_anon.joblib")
+TEST_PROBA = Path("reports/text_embeddings_anon_test_proba.npy")
 TOLERANCE = 0.02
 N_BOOT = 1000
 
@@ -72,6 +73,7 @@ def main() -> None:
         if name == "anonimizado":
             final = model
     pd.concat(tables).to_csv("reports/text_anon_recency_selection.csv", index=False)
+    np.save(TEST_PROBA, proba["anonimizado"])
 
     rng = np.random.default_rng(SEED)
     samples = [rng.integers(0, len(te), len(te)) for _ in range(N_BOOT)]

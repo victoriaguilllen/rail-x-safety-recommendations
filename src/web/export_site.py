@@ -2,7 +2,9 @@
 
 La web reproduce en el navegador el modelo de texto (módulo B) y su explicación:
 - TF-IDF + LR: vocabulario, idf, coeficientes e interceptos (modelo final entrenado con 2006-2015).
-- Embeddings: pesos W (7 x 768) y constante b ya combinados con el StandardScaler, de forma que
+- Embeddings (modelo principal desde el 30/11/2026: texto con nombres propios anonimizados, ver
+  src/text/train_anonymized.py; el léxico se exporta a lexicon.json y site/engine.js anonimiza igual que Python,
+  paridad comprobada en los 299 textos): pesos W (7 x 768) y constante b ya combinados con el StandardScaler, de forma que
       logit_k = b_k + W_k · media(fragmentos)
   y la contribución del fragmento i es W_k · (e_i - ē) / n, con ē el fragmento medio del entrenamiento (la
   descomposición exacta de src/xai/text_local.py, centrada para que el signo sea legible).
@@ -44,6 +46,7 @@ from src.xai.text_global import CATEGORY_NAMES
 from src.xai.text_local import TextExplainer
 from src.web.word_attributions import WordAttributions
 
+MAIN_MODEL = "models/text_embeddings_anon.joblib"
 OUT = Path("site/data")
 IMG = Path("site/img")
 REPORTS = Path("reports")
@@ -88,8 +91,10 @@ def main() -> None:
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     IMG.mkdir(parents=True, exist_ok=True)
-    ex = TextExplainer()
-    data = ex.data
+    ex = TextExplainer(MAIN_MODEL)
+    data = ex.data                         # texto anonimizado (el que ve el modelo principal)
+    raw_text = pd.read_parquet(DATA)["text"]  # texto original, para el TF-IDF (entrenado sin anonimizar)
+    (OUT / "lexicon.json").write_text(json.dumps(joblib.load(MAIN_MODEL)["lexicon"], ensure_ascii=False))
     n_docs = len(data)
 
     # --- corpus: metadatos, recomendaciones y vectores normalizados ------------------------------------
@@ -160,7 +165,7 @@ def main() -> None:
         examples.append({
             "id": oid, "chunks": cc["texto"].tolist(), "contrib": np.round(contrib, 5).tolist(),
             "proba_emb": [r(p) for p in proba_all[d]],
-            "proba_tfidf": [r(p) for p in tfidf_pipe.predict_proba([data["text"].iloc[d]])[0]],
+            "proba_tfidf": [r(p) for p in tfidf_pipe.predict_proba([raw_text.iloc[d]])[0]],
             "ig": ig,
         })
         print(f"{oid}: {len(cc)} fragmentos; descomposición exacta, error {ex.check_decomposition(oid):.1e}")
@@ -170,14 +175,14 @@ def main() -> None:
     # La evaluación honesta sigue siendo la temporal; estos modelos solo se usan con textos nuevos.
     keep = (data["occurrence_id"] != ANGROIS).values
     Y_all = data.loc[keep, CATEGORIES].values
-    bundle = joblib.load("models/text_embeddings.joblib")
+    bundle = joblib.load(MAIN_MODEL)
     full = fit_recent(bundle["C"], bundle.get("tau"), ex.doc_vecs[keep], Y_all, data.loc[keep, "year"].values)
     scaler, ovr_f = full.steps[0][1], full.steps[1][1]
     W_f = np.vstack([e.coef_[0] for e in ovr_f.estimators_]) / scaler.scale_
     b_f = np.array([e.intercept_[0] for e in ovr_f.estimators_]) - W_f @ scaler.mean_
     e_bar_f = ex.emb[np.isin(ex.doc_index, np.flatnonzero(keep))].mean(axis=0)
     write_bin(OUT / "model_emb_full.bin", W_f, b_f + W_f @ e_bar_f, e_bar_f)
-    tf_full = make_tfidf_model(ovr.estimator.C).fit(data.loc[keep, "text"], Y_all)
+    tf_full = make_tfidf_model(ovr.estimator.C).fit(raw_text[keep], Y_all)
     vec_f, ovr_tf = tf_full.steps[0][1], tf_full.steps[1][1]
     (OUT / "tfidf_full_vocab.json").write_text(json.dumps(sorted(vec_f.vocabulary_, key=vec_f.vocabulary_.get), ensure_ascii=False))
     write_bin(OUT / "tfidf_full.bin", vec_f.idf_, np.vstack([e.coef_[0] for e in ovr_tf.estimators_]),
@@ -189,7 +194,10 @@ def main() -> None:
 
     # --- resultados globales -------------------------------------------------------------------------------
     top_terms = pd.read_csv(REPORTS / "text_baseline_top_terms.csv")
-    ig_words_global = pd.read_csv(REPORTS / "text_embeddings_top_words.csv")
+    ig_words_global = pd.read_csv(REPORTS / "text_embeddings_top_words_anon.csv")
+    ig_words_before = pd.read_csv(REPORTS / "text_embeddings_top_words.csv")
+    anon_cmp = pd.read_csv(REPORTS / "text_anon_comparison.csv")
+    principal = anon_cmp[anon_cmp["texto"] == "anonimizado"].iloc[0]
     results = {
         "categories": [{"code": c, "name": CATEGORY_NAMES[c]} for c in CATEGORIES],
         "chunk_words": CHUNK_WORDS,
@@ -203,8 +211,13 @@ def main() -> None:
         "evolution": csv_records("text_category_evolution.csv"),
         "temporal_shift": csv_records("text_temporal_shift.csv"),
         "masking": csv_records("text_masking_before_after.csv"),
-        "sanity": csv_records("text_sanity.csv"),
-        "sanity_tokens": csv_records("text_sanity_tokens.csv"),
+        "sanity": csv_records("text_sanity_anon.csv"),
+        "sanity_tokens": csv_records("text_sanity_tokens_anon.csv"),
+        "principal": {"f1_test": r(principal["f1_test"]), "auc_test": r(principal["auc_test"]),
+                      "auc": {c: r(principal[f"auc_{c}"]) for c in CATEGORIES}},
+        "anon_comparison": csv_records("text_anon_comparison.csv"),
+        "memorization": csv_records("text_global_memorization.csv") + csv_records("text_global_memorization_anon.csv"),
+        "ig_top_words_before": json.loads(ig_words_before.to_json(orient="records", double_precision=4)),
         "convergence": csv_records("text_ig_shap_convergence.csv"),
         "top_terms": json.loads(top_terms.to_json(orient="records", double_precision=4)),
         "ig_top_words": json.loads(ig_words_global.to_json(orient="records", double_precision=4)),
