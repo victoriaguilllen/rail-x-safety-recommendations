@@ -1,0 +1,192 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla,es-nodecimaldot]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{booktabs,tabularx,graphicx,enumitem,xcolor,amsmath}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[hidelinks]{hyperref}
+\setlist{nosep,leftmargin=*}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+\newcommand{\web}{\url{https://victoriaguilllen.github.io/rail-x-safety-recommendations/}}
+\newcommand{\repo}{\url{https://github.com/victoriaguilllen/rail-x-safety-recommendations}}
+
+\title{\vspace{-1.2cm}\textbf{RAIL-X: del accidente a la recomendación de seguridad}\\[2pt]
+\large Un caso de estudio de IA explicable sobre los informes de la CIAF}
+\author{Victoria Guillén de la Torre\\\small Explainable Artificial Intelligence · Universidad Pontificia Comillas · 2026/2027}
+\date{\vspace{-0.6cm}}
+
+\begin{document}
+\maketitle
+\vspace{-0.4cm}
+\begin{center}\small
+\textbf{Web interactiva:} \web\\
+\textbf{Repositorio:} \repo
+\end{center}
+
+\section{Introducción}
+
+Tras cada accidente ferroviario, la Comisión de Investigación de Accidentes Ferroviarios (CIAF) publica un informe con hechos, análisis, causas y \emph{recomendaciones de seguridad}. Esas recomendaciones son \textbf{decisiones humanas}: los investigadores eligen qué cambiar (la vía, la señalización, la formación, los procedimientos\ldots). RAIL-X entrena un modelo que lee los hechos, el análisis y las causas de un informe (nunca sus recomendaciones) y predice qué \textbf{categorías de recomendación} se emitieron. Hay 7 categorías y un informe puede tener varias: C1 infraestructura, C2 señalización, C3 material rodante, C4 formación, C5 procedimientos, C6 sistema de gestión de la seguridad (SGS) y C7 pasos a nivel.
+
+El objetivo no es sustituir a los investigadores, sino \textbf{auditar}. Si el modelo acierta, la XAI permite ver \emph{por qué}: si se apoya en los hallazgos técnicos o en atajos, y, a través de él, cómo ha decidido la CIAF sus recomendaciones a lo largo de veinte años. El interlocutor natural es la \textbf{AITAT}, la autoridad creada por la Ley 2/2024 que hereda el archivo de la CIAF. Los accidentes de Adamuz y Urda (2026) motivan el proyecto, pero sus investigaciones siguen abiertas y no se hace ninguna afirmación sobre ellos.
+
+\section{Datos y métodos}
+
+\textbf{Corpus.} De 376 PDFs de la ERA, 299 informes (2006--2026) tienen texto utilizable y recomendaciones. Las recomendaciones se etiquetaron con un LLM siguiendo una guía escrita, y se validó con anotación manual de 169 recomendaciones de 69 informes: \textbf{kappa de Cohen 0,92} en la categoría principal. C6 tiene el menor acuerdo (0,76): su frontera es difusa también para las personas. Angrois (2013) se excluye del entrenamiento como caso de estudio.
+
+\textbf{Evaluación.} Split temporal: entrenamiento 2006--2012 (208 informes), validación 2013--2015 (41) y test 2016+ (49). Toda decisión (hiperparámetros, variantes del modelo) se fija sin mirar el test, con validación temporal de origen móvil (predecir 2011--12 y 2013--15 con los años anteriores). Las diferencias en test se dan con IC95 por bootstrap pareado.
+
+\textbf{Modelos.} (1) Baseline TF-IDF + regresión logística one-vs-rest. (2) \textbf{Modelo principal}: cada informe se divide en fragmentos de 200 palabras, que se codifican con \texttt{multilingual-e5-base} congelado; el informe es la media de los fragmentos y la cabeza es una regresión logística. El modelo se entrena con 2006--2015, con pesos de recencia $e^{(\text{año}-2015)/2}$ y con los \textbf{nombres propios anonimizados} (sección~\ref{sec:memo}). (3) Comparaciones: fine-tuning de BETO y un LLM (Claude) que lee el informe con la misma guía. Se eligió una cabeza lineal sobre una media porque así el logit de cada categoría se \textbf{descompone exactamente} en la suma de las contribuciones de los fragmentos.
+
+\textbf{Técnicas de XAI.}
+\begin{itemize}
+\item \emph{Global}: coeficientes del TF-IDF e Integrated Gradients (IG) agregado sobre los 15 fragmentos más influyentes de cada categoría.
+\item \emph{Local}: contribución exacta por fragmento, IG, SHAP y LIME por palabra dentro de un fragmento, contrafactuales (quitar fragmentos o frases hasta que cambie la decisión) e informes parecidos.
+\item \emph{Evaluación}: fidelidad por borrado, randomización de etiquetas, randomización en cascada del encoder (Adebayo et al., 2018), estabilidad entre folds y semillas, y acuerdo IG--SHAP.
+\end{itemize}
+Una extensión tabular sobre 30.717 accidentes de la FRA (EE.~UU.) usa LightGBM, TreeSHAP, permutation importance y DiCE, y compara las explicaciones de la tabla con las de la narrativa del mismo accidente.
+
+\section{Resultados}
+
+\begin{table}[h]
+\centering\small
+\caption{Test temporal (49 informes de 2016+). F1 y AUC macro sobre las 7 categorías. Con este tamaño, el IC95 del F1 es de unos $\pm$0,1.}
+\label{tab:metrics}
+\begin{tabular}{lcc}
+\toprule
+Modelo & F1 test & AUC test\\
+\midrule
+TF-IDF + LR (entrenado con 2006--2012) & 0,393 & 0,757\\
+e5 + LR (2006--2012) & 0,564 & 0,775\\
+e5 + LR (2006--2015, recencia), texto original & 0,659 & 0,815\\
+\textbf{e5 + LR (2006--2015, recencia), nombres anonimizados (principal)} & \textbf{0,673} & \textbf{0,817}\\
+BETO fine-tuning (2006--2015) & 0,635 & 0,817\\
+LLM leyendo el informe (sin entrenamiento) & 0,828 & 0,946\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El modelo principal supera al TF-IDF de forma significativa (+0,26 de F1). Probé un encoder 3 veces mayor (e5-large), combinaciones de modelos y zero-shot, y ninguno mejora de forma significativa: con unos 250 informes el límite son los datos. La mayor mejora vino de reentrenar con los informes recientes, porque las categorías cambian mucho con el tiempo: C7 pasa del 56\,\% de los informes en 2006--09 al 0\,\% en 2022--26, y C6 del 1\,\% al 62\,\%. C6 es la categoría más débil (AUC 0,61).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.72\textwidth]{../reports/figures/text_category_evolution.png}
+\caption{Proporción de informes con cada categoría por periodo. El cambio de distribución explica la distancia entre validación cruzada y test temporal, y motivó los pesos de recencia.}
+\end{figure}
+
+\begin{table}[h]
+\centering\small
+\caption{Sanity checks de las explicaciones del modelo principal.}
+\label{tab:sanity}
+\begin{tabularx}{\textwidth}{lcX}
+\toprule
+Check & Resultado & Lectura\\
+\midrule
+Borrado de fragmentos (área) & 0,265 vs 0,295 azar & Las contribuciones señalan lo que sostiene la predicción\\
+Etiquetas barajadas & $\rho=-0{,}13$; F1 0,24 & La explicación pierde la estructura: depende de lo aprendido\\
+Encoder aleatorio (1/4/12 capas) & $\rho$ 0,61 / 0,20 / 0,04 & IG depende de los pesos del transformer\\
+Estabilidad (5 folds $\times$ 3 semillas) & $\rho=0{,}91$ (mín. 0,86) & Rankings de fragmentos estables\\
+IG vs SHAP por palabra & $\rho$ 0,25 $\rightarrow$ 0,36 (500 $\rightarrow$ 6.000 eval.) & Acuerdo moderado: la palabra es orientativa\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{La explicabilidad en acción: ejemplos concretos}
+
+\textbf{1. Dos fugas de datos.} Un test que comprueba que la entrada no contiene las recomendaciones falló en 7 informes. El resumen de muchos terminaba con la tabla de recomendaciones bajo un encabezado suelto (``Recomendaciones'', sin dos puntos) que la segmentación no reconocía, y la corrección cambió la entrada de 31 informes. Con la fuga, el TF-IDF tenía un F1 de 0,670 en validación cruzada, que bajó a 0,634 al corregirla: memorizaba la redacción de las recomendaciones. Después, al leer los informes, el LLM encontró una segunda fuga: referencias como ``Ver Recomendación 64/2024-1'' o ``Se establecen 3 recomendaciones''. Tras limpiarla, e5 bajó de 0,59 a 0,56 y BETO de 0,64 a 0,62. Todas las cifras de este informe son posteriores a ambas correcciones.
+
+\textbf{2. El modelo memorizaba accidentes, no hallazgos.}\label{sec:memo} El IG global del modelo con recencia dio como palabras principales de C2 (señalización): \emph{vacío, estación, bts, \textbf{25538}, maniobra, \textbf{reina}, señales, renfe, \textbf{ut470120}, \textbf{toro}}. ``Toro'' y ``Monte la Reina'' son estaciones de \emph{un solo} incidente de 2015, y 25538 y UT470120 son trenes. Para medirlo, defino una \emph{palabra de caso} como una palabra que aparece en 5 informes de entrenamiento o menos: había \textbf{15 de 70} en los top-10. Como la lista de topónimos no cubría estaciones pequeñas, la corrección usa el propio corpus: una palabra con mayúscula inicial cuya forma en minúscula no es habitual en los informes de entrenamiento se sustituye por \texttt{NOMBRE}, y los identificadores por \texttt{NUM}. La regla de adopción se fijó antes de ejecutar: el modelo nuevo se adopta si no pierde más de 0,02 de F1 en validación de origen móvil.
+\begin{itemize}
+\item C2 pasa a explicarse con \emph{señal, vacío, parada, señales, telefónico, consigna, maniobra}.
+\item C6 pasa a explicarse con \emph{gestión, seguridad, administrador, autorización} (antes, Gijón y Tardienta).
+\item Palabras de caso: de 15 a \textbf{5 de 70}, y las 5 restantes son términos técnicos poco frecuentes.
+\item El F1 de test no empeora (0,659 $\rightarrow$ 0,673), C6 sube de 0,56 a 0,61 de AUC y la estabilidad, de 0,88 a 0,91.
+\end{itemize}
+\begin{table}[h]
+\centering\small
+\caption{Palabras principales según IG global, antes y después de anonimizar. En negrita, nombres de casos concretos.}
+\label{tab:anon}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+Cat. & Texto original & Nombres anonimizados\\
+\midrule
+C2 & vacío, estación, bts, \textbf{25538}, maniobra, \textbf{reina}, señales, renfe, \textbf{ut470120}, \textbf{toro} & señal, vacío, bts, estación, parada, señales, telefónico, consigna, maniobra\\
+C4 & estación, bts, tren, \textbf{continental}, locomotora, \textbf{toro}, \textbf{reina}, habilitación & maquinista, locomotora, autorización, telefónico, consigna, personal, formación, habilitación\\
+C5 & ctc, trabajos, estación, \textbf{briviesca}, telefónico, bloqueo, bts, encargado & ctc, trabajos, cto, bloqueo, bts, telefonema, encargado, declaración\\
+C6 & estación, \textbf{gijón}, puerto, \textbf{tardienta}, bts, \textbf{barcelona}, portuaria & circulación, administrador, gestión, adif, autorización, seguridad\\
+\midrule
+ & \multicolumn{2}{l}{Palabras de caso en los top-10: 15/70 $\rightarrow$ 5/70 \quad F1 test 0,659 $\rightarrow$ 0,673 \quad Estabilidad 0,88 $\rightarrow$ 0,91}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+Es el antes y el después más claro del proyecto: la métrica casi no cambia, pero el modelo acierta por razones defendibles.
+
+\textbf{3. Un falso atajo.} Al principio marqué ``bts'' como atajo porque solo sale en 2 informes. Es el \emph{Bloqueo Telefónico Supletorio}, un régimen de circulación, y es causa legítima de recomendaciones de procedimiento. Una explicación necesita a alguien que conozca el dominio para leerse bien.
+
+\textbf{4. Un atajo que era un hallazgo.} Antes de anonimizar, C6 se apoyaba en ``Pradell'' y ``Marçà-Falset''. Pradell aparece en 3 informes (2012, 2017 y 2023), \emph{todos} con recomendación de SGS: son descarrilamientos repetidos en el mismo tramo de la línea 210. El informe de 2017 reitera explícitamente dos recomendaciones de 2016 sobre el tramo Flix--Reus. Lo que para el modelo era memorización señalaba un problema recurrente real.
+
+\textbf{5. Angrois, fuera del entrenamiento.} Las recomendaciones reales son C2, C3, C5 y C6.
+\begin{itemize}
+\item \emph{Fragmentos}: los que más empujan C2 describen la configuración de la vía y las señales de entrada (E'7, E7, E'8, E8).
+\item \emph{Palabras}: dentro de esos fragmentos, IG destacaba ``Santiago'' y ``Compostela'', con un acuerdo IG--SHAP de solo $\rho=0{,}13$. Fue uno de los indicios que llevaron a anonimizar.
+\item \emph{Contrafactual}: ninguna frase por sí sola cambia la predicción ($|\Delta p|<0{,}005$), y para que C6 deje de predecirse hay que quitar el 23\,\% de los fragmentos. En un informe de 26.552 palabras no hay una ``frase decisiva''.
+\item \emph{Predicción}: las probabilidades quedan comprimidas cerca de 0,5 y el modelo acierta 3 de las 7 decisiones. El LLM, en cambio, identifica las cuatro categorías reales.
+\end{itemize}
+
+\textbf{6. Un hueco candidato.} En ES-698 (2009), el modelo da $p(\text{C4})=0{,}90$. Su evidencia es un fragmento sobre comunicaciones contradictorias al autorizar el rebase de una señal, pero solo se emitieron recomendaciones C5 y C6. Hay 83 pares informe--categoría así ($p\ge0{,}7$ sin recomendación), cada uno con su fragmento de evidencia. Son candidatos a revisión, no errores demostrados.
+
+\textbf{7. FRA: SHAP delata la fuga, pero no supera la randomización.} Con todas las variables, LightGBM llega a un F1 de 0,674. SHAP muestra que 6 de sus 10 variables principales se conocen solo \emph{después} del accidente (tipo de accidente, vagones descarrilados, test de drogas), y el modelo honesto baja a 0,441. Con etiquetas barajadas, el ranking SHAP global se parece al real ($\rho=0{,}83$): refleja en parte qué variables permiten particionar los datos, no solo cuáles tienen señal. Además, las explicaciones de la tabla y de la narrativa del mismo accidente coinciden en el dominio principal solo en el 28\,\% de los casos (azar: 21--25\,\%).
+
+\section{Conclusiones}
+
+\begin{enumerate}
+\item \textbf{La XAI aportó más que la arquitectura.} Encoders más grandes, BETO y las combinaciones de modelos no mejoraron. Lo que mejoró el sistema salió de leer explicaciones: dos fugas corregidas, un modelo que dejó de memorizar casos y una corrección del cambio temporal motivada por la evolución de las categorías.
+\item \textbf{Métrica y explicación pueden ir en direcciones opuestas.} Dar peso a los informes recientes subió el F1 de test de 0,56 a 0,66, pero el modelo pasó a apoyarse en nombres de casos. Elegir modelos solo por F1 habría ocultado el problema. Por eso las reglas de selección se fijaron antes de ver los resultados.
+\item \textbf{No todos los niveles de explicación son igual de fiables.} La contribución por fragmento es exacta, fiel, estable y pasa la randomización: es el nivel que la AITAT puede usar. La atribución por palabra es orientativa, porque IG y SHAP coinciden poco ($\rho\le0{,}36$). En la tabla de la FRA, el ranking global de SHAP no supera la randomización de etiquetas.
+\item \textbf{Una explicación necesita a alguien que conozca el dominio.} ``bts'' parecía un atajo y era un término técnico. ``Pradell'' parecía memorización y era un tramo con accidentes repetidos.
+\item \textbf{Qué explica y qué no.} La XAI explica el modelo, y a través de él el \emph{criterio con que la CIAF ha decidido sus recomendaciones}. De ahí salen hallazgos reales: el paso de pasos a nivel a gestión de la seguridad, 17 recomendaciones que se tuvieron que reiterar en 12 informes (2009--2017) y 83 huecos candidatos. Lo que no permite es atribuir causas a un accidente: el modelo aprende asociaciones de etiquetas humanas, no relaciones causales.
+\item \textbf{Acierto frente a auditabilidad.} El LLM es claramente mejor (+0,16 de F1, significativo). No es por memoria: sin el texto, su AUC es de 0,52. Tampoco es por compartir criterio con el etiquetador: con las etiquetas manuales su ventaja se mantiene. Pero su justificación es texto generado, no una atribución verificable. Para la AITAT, el modelo principal es el auditable y el LLM sirve de segunda opinión.
+\end{enumerate}
+
+\textbf{Recomendaciones para la AITAT.}
+\begin{itemize}
+\item Usar el sistema para revisar el archivo y priorizar (huecos, reiteraciones, tramos recurrentes), no para decidir recomendaciones.
+\item Leer la explicación por fragmentos y no por palabras sueltas.
+\item Reentrenar periódicamente dando más peso a lo reciente, y mantener la anonimización.
+\item No usarlo nunca para atribuir culpas al ``factor humano''.
+\end{itemize}
+
+\section{Limitaciones}
+\begin{itemize}
+\item \textbf{Test pequeño}: con 49 informes, diferencias de F1 por debajo de unos 0,1 no son concluyentes.
+\item \textbf{Etiquetas}: las puso un LLM (validado con kappa 0,92, pero 0,76 en C6) y, sobre todo, reflejan decisiones históricas discutibles. En Angrois, la Comisión Europea pidió una nueva investigación independiente. El modelo hereda esos sesgos y los presenta como objetivos.
+\item \textbf{Anonimización incompleta}: el marcador \texttt{NOMBRE} sigue pesando (el modelo sabe \emph{cuántos} nombres hay, aunque no \emph{cuáles}), las siglas se conservan (se cuela ``adif'') y quedan números de tren de 3 cifras.
+\item \textbf{Riesgo de mal uso}: confundir ``el modelo se apoya en este fragmento'' con ``esto causó el accidente''. Los huecos no están verificados por investigadores.
+\item \textbf{Alcance}: solo informes en español de un organismo. El LLM se evaluó en una sola pasada, y su ausencia de memoria se basa en sondas, no es una garantía.
+\end{itemize}
+
+\section{Trabajo futuro}
+\begin{itemize}
+\item Revisar con investigadores una muestra de los 83 huecos para estimar cuántos son reales.
+\item Ampliar el corpus con otros organismos europeos (RAIB, BEA-TT), con un modelo multilingüe.
+\item Anonimizar con reconocimiento de entidades y medir el efecto del marcador \texttt{NOMBRE}.
+\item Evaluar la fidelidad de las justificaciones del LLM, que hoy no son verificables.
+\item Hacer un estudio con usuarios de la AITAT sobre qué explicaciones les sirven.
+\item Aplicar el sistema a Adamuz y Urda cuando sus informes sean definitivos, como validación prospectiva.
+\end{itemize}
+
+\vspace{-0.1cm}
+{\small
+\textbf{Referencias.}
+Sundararajan, Taly y Yan (2017), \emph{Axiomatic Attribution for Deep Networks}, ICML.
+Lundberg y Lee (2017), \emph{A Unified Approach to Interpreting Model Predictions}, NeurIPS.
+Ribeiro, Singh y Guestrin (2016), \emph{``Why Should I Trust You?''}, KDD.
+Adebayo et al. (2018), \emph{Sanity Checks for Saliency Maps}, NeurIPS.
+Mothilal, Sharma y Tan (2020), \emph{DiCE}, FAT*.
+Wang et al. (2024), \emph{Multilingual E5 Text Embeddings}, arXiv:2402.05672.
+Datos: CIAF/ERA (\url{https://www.era.europa.eu}) y FRA Form 54 (\url{https://data.transportation.gov}).
+El código completo, los tests y las instrucciones de reproducción están en el repositorio. En el desarrollo se usaron herramientas de IA generativa.\par}
+
+\end{document}
