@@ -1,6 +1,6 @@
 """Etiquetado asistido por LLM de las recomendaciones de seguridad (sección 4.3, paso 3).
 
-Usa la misma guía que la anotación manual (docs/guia_etiquetado.md) como prompt de sistema.
+Usa la misma guía que la anotación manual (annotations/guia_etiquetado.md) como prompt de sistema.
 La respuesta se fuerza a un esquema JSON (categoría principal, secundaria opcional y justificación).
 
 Requisitos: credenciales de la API de Anthropic (variable ANTHROPIC_API_KEY, p. ej. en un fichero .env
@@ -28,7 +28,7 @@ from tqdm import tqdm
 
 from src.labeling.make_sample import load_spanish_recommendations
 
-GUIDE = Path("docs/guia_etiquetado.md")
+GUIDE = Path("annotations/guia_etiquetado.md")
 OUT = Path("data/processed/labels_recs_llm.csv")
 MODEL = "claude-opus-5-5"
 CATEGORIES = ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "NINGUNA"]

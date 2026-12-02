@@ -6,7 +6,7 @@
 - POST_ACCIDENT: consecuencias o resultados de la investigación -> fuga de información.
 - DOUBTFUL: casos discutibles; se dejan fuera del modelo honesto y se documentan.
 
-Evidencia empírica de fuga (registros desde 2000, ver docs/fra_variables.md):
+Evidencia empírica de fuga (registros desde 2000):
 - Causing Car Initials: relleno en el 81 % de la familia E frente a ~1 % en el resto.
 - Grade Crossing ID: relleno en el 37 % de la familia M frente a ~0 % en el resto.
 - Accident Type: el 94 % de la familia T son descarrilamientos; "Hwy-rail crossing" solo en M.

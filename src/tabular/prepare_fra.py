@@ -1,6 +1,6 @@
 """Prepara el dataset FRA Form 54 para el módulo A.
 
-Decisiones (ver docs/fra_variables.md):
+Decisiones (variables conocidas antes o después del accidente):
 - Solo accidentes desde el 1/6/2011 (cambio de formulario: antes faltan columnas como Signalization).
 - Un registro por incidente: el del ferrocarril principal (Joint CD = 1). Los otros son filas
   duplicadas del mismo accidente reportadas por otros ferrocarriles implicados.

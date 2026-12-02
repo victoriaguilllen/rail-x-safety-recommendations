@@ -90,8 +90,7 @@ notebooks/    01 EDA · 02 modelos de texto · 03 XAI de texto · 04 FRA · 05 c
 report/       informe en LaTeX (es/en) y sus figuras
 reports/      resultados (CSV) y figuras de los scripts
 site/         web estática (GitHub Pages, .github/workflows/pages.yml)
-annotations/  etiquetas versionadas
-docs/         guía de etiquetado y notas técnicas de resultados
+annotations/  etiquetas versionadas y guía de etiquetado
 tests/        tests de fuga, anonimización, auditoría y títulos
 ```
 

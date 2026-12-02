@@ -1,6 +1,6 @@
 """Anonimización de nombres propios e identificadores para que el modelo no memorice casos concretos.
 
-Motivo (XAI global, docs/texto_resultados.md): con pesos de recencia, las palabras con más IG del modelo
+Motivo (XAI global, notebooks/03_xai_texto.ipynb): con pesos de recencia, las palabras con más IG del modelo
 principal en C2, C4, C5 y C6 eran nombres de casos (estaciones como Toro o Tardienta, trenes como 25538,
 empresas). El modelo aprendía *qué accidentes* tenían una categoría, no *qué hallazgos* llevan a ella.
 La lista fija de topónimos de mask_shortcuts.py no cubre estaciones pequeñas, así que aquí los nombres se

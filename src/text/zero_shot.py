@@ -4,7 +4,7 @@ Motivación: el modelo supervisado hereda las prevalencias de la época de entre
 falla en categorías casi ausentes entonces (C6, SGS). La similitud entre el texto y la definición de cada
 categoría no depende de esas prevalencias.
 
-- Prototipo de cada categoría: título + definición de docs/guia_etiquetado.md (sin los ejemplos en inglés),
+- Prototipo de cada categoría: título + definición de annotations/guia_etiquetado.md (sin los ejemplos en inglés),
   codificado con e5-base y el prefijo "query: ".
 - Puntuación de un informe para Ck: media de las k = 5 mayores similitudes coseno entre sus fragmentos y el
   prototipo (la evidencia de una categoría suele estar en pocos fragmentos).
@@ -35,7 +35,7 @@ from src.text.train_baseline import ANGROIS, DATA, metrics, temporal_split
 from src.text.train_embeddings import C_GRID, ENCODER, doc_vectors, encode_corpus, make_model
 from src.utils.seed import SEED, set_seed
 
-GUIDE = Path("docs/guia_etiquetado.md")
+GUIDE = Path("annotations/guia_etiquetado.md")
 TOP_K = 5
 THRESHOLDS = np.linspace(0.05, 0.95, 19)
 
