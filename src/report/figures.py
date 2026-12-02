@@ -9,6 +9,8 @@ figuras muestran exactamente lo mismo que la web.
 3. metodos: las palabras que más pesan en el mismo fragmento según IG, SHAP y LIME (ES-5441, C2).
 4. hueco: ES-451, un posible hueco de C7 que el propio informe justifica.
 5. cascada: descomposición exacta de la puntuación de C2 en ES-10699, una recomendación con poco respaldo.
+6. hechos: AUC por categoría con solo los hechos frente al informe completo (src.text.early_warning) y la nota
+   de las primeras 24 horas de Urda leída por los dos modelos.
 
 Uso:
     python -m src.report.figures
@@ -36,13 +38,15 @@ T = {
                thr="umbral", ig="Integrated Gradients", shap="SHAP", lime="LIME", attr="Atribución",
                start="Informe típico", restp="Resto a favor", restn="Resto en contra", final="Puntuación final",
                logit="Puntuación (log-odds)", fr="Frag.", sections={"resumen": "resumen", "hechos": "hechos", "análisis": "análisis", "causas": "causas"},
-               name="[nombre]"),
+               name="[nombre]", full="Informe completo", facts="Solo resumen y hechos", anal="Solo análisis y causas",
+               auc="AUC en test (2016+)", urda="Nota de Urda (24 h)"),
     "en": dict(case="Case words in the top-10", before="Original text", after="Anonymised names",
                frag="Chunk (reading order)", removed="Chunks removed\n(most supporting first)", p="Probability",
                thr="threshold", ig="Integrated Gradients", shap="SHAP", lime="LIME", attr="Attribution",
                start="Typical report", restp="Other chunks, for", restn="Other chunks, against", final="Final score",
                logit="Score (log-odds)", fr="Chunk", sections={"resumen": "summary", "hechos": "facts", "análisis": "analysis", "causas": "causes"},
-               name="[name]"),
+               name="[name]", full="Full report", facts="Summary and facts only", anal="Analysis and causes only",
+               auc="Test AUC (2016+)", urda="Urda note (24 h)"),
 }
 
 plt.rcParams.update({"font.size": 8.5, "axes.edgecolor": LINE, "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2,
@@ -218,6 +222,41 @@ def fig_waterfall(lang: str) -> None:
     print(f"ES-10699 C2: p = {R['proba'][k]:.2f}; a favor {[(i + 1, secs[i], round(C[i], 3)) for i in pos]}; en contra {[(i + 1, secs[i], round(C[i], 3)) for i in neg]}")
 
 
+def fig_facts(lang: str) -> None:
+    t = T[lang]
+    auc = pd.read_csv("reports/text_early_warning_auc.csv", index_col=0)
+    nota = pd.read_csv("reports/text_early_warning_nota.csv", index_col=0)
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.2, 2.5), sharey=True)
+    y = np.arange(7)
+    for col, lab, color, mk in [("completo", t["full"], SERIES[0], "o"), ("hechos", t["facts"], SERIES[1], "D"),
+                                ("analisis_causas", t["anal"], SERIES[2], "s")]:
+        a1.scatter(auc[col], y, color=color, marker=mk, s=26, label=lab, zorder=3, edgecolor="white", linewidth=0.8)
+    for k in y:
+        a1.plot([auc["hechos"].iloc[k], auc["completo"].iloc[k]], [k, k], color=LINE, lw=2, zorder=1)
+    a1.axvline(0.5, color=INK3, ls=(0, (3, 3)), lw=0.9)
+    a1.set_xlim(0.45, 1.0)
+    a1.set_xlabel(t["auc"])
+    a1.set_yticks(y, [f"{c} {n}" for c, n in zip(CATS, NAMES[lang])])
+    a1.invert_yaxis()
+    a1.grid(axis="x", color=LINE, lw=0.6)
+    a1.set_axisbelow(True)
+    for k in y:
+        a2.plot([nota["completo"].iloc[k], nota["hechos"].iloc[k]], [k, k], color=LINE, lw=2, zorder=1)
+    a2.scatter(nota["completo"], y, color=SERIES[0], marker="o", s=26, zorder=3, edgecolor="white", linewidth=0.8)
+    a2.scatter(nota["hechos"], y, color=SERIES[1], marker="D", s=26, zorder=3, edgecolor="white", linewidth=0.8)
+    a2.axvline(0.5, color=INK3, ls=(0, (3, 3)), lw=0.9)
+    a2.set_xlim(0, 1)
+    a2.set_xlabel(t["p"])
+    a2.set_title(t["urda"], fontsize=8.5, color=INK, loc="left")
+    a2.grid(axis="x", color=LINE, lw=0.6)
+    a2.set_axisbelow(True)
+    h, l = a1.get_legend_handles_labels()
+    fig.legend(h, l, frameon=False, fontsize=7.5, loc="upper center", ncol=3, handletextpad=0.2, columnspacing=1.2)
+    fig.tight_layout(w_pad=2, rect=(0, 0, 1, 0.9))
+    fig.savefig(OUT / f"hechos_{lang}.pdf")
+    plt.close(fig)
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for lang in ["es", "en"]:
@@ -226,6 +265,7 @@ def main() -> None:
         fig_methods(lang)
         fig_gap(lang)
         fig_waterfall(lang)
+        fig_facts(lang)
     print(f"Figuras en {OUT}")
 
 

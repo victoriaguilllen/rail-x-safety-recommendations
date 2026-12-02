@@ -323,3 +323,21 @@ Modelo: el principal (embeddings + LR, 2006-2015 con recencia). `reports/text_sa
 - Seguimiento: ES-485 (Figueres, 03/06/2008) no recomienda porque «está prevista la supresión del paso a nivel», y ES-601 (18/10/2008) es otro accidente en el mismo paso a nivel (PK 247,215).
 
 **Apéndice en inglés.** Desde 2020, el Reglamento (UE) 2020/572 exige un resumen en inglés, y la segmentación lo incluyó en la entrada de 13 informes (en ES-10002, ES-6274 y ES-10126, un 18-20 % de las palabras). No es una fuga (las recomendaciones en inglés ya se limpiaban), pero esos informes repiten su resumen. Pendiente: quitarlo y reentrenar.
+
+## ¿Se intuía con los hechos? Modelo de aviso temprano (`python -m src.text.early_warning`)
+
+Mismo protocolo que el modelo principal (anonimizado, e5-base, C y tau por origen móvil, test 2016+), cambiando solo las secciones de entrada. Es descriptivo: no sustituye al principal.
+
+| Entrada | C | tau | F1 origen móvil | F1 test | AUC test |
+|---|---|---|---|---|---|
+| Completo (resumen + hechos + análisis + causas) | 0,001 | 2 | 0,572 | 0,673 | 0,817 |
+| Solo resumen + hechos | 0,003 | – | 0,530 | 0,641 | 0,760 |
+| Solo análisis + causas | 0,001 | 2 | 0,562 | 0,606 | 0,783 |
+
+Diferencia con el completo (IC95 bootstrap pareado): hechos −0,032 de F1 [−0,138; +0,035] y −0,056 de AUC [−0,100; −0,014]; análisis + causas −0,067 de F1 [−0,177; −0,005] y −0,035 de AUC [−0,076; −0,005].
+
+AUC por categoría (completo / hechos): C1 0,92 / 0,95, C2 0,77 / 0,69, C3 0,81 / 0,79, C4 0,90 / 0,81, C5 0,75 / 0,63, C6 0,61 / 0,50, C7 0,97 / 0,97. Las categorías técnicas (C1, C3, C7) se predicen por el tipo de suceso; las humanas y organizativas (C4, C5, C6) dependen del análisis.
+
+En la web (`--web`, cada informe con un modelo que no lo vio, mismas particiones que `export_reports`): de las categorías emitidas y respaldadas por el texto, el 90 % (257) ya las respalda el modelo de hechos y 28 solo se explican por el análisis. Cada informe tiene además un resumen de la auditoría en dos frases (generado con reglas en `site/app.js`, función `brief`).
+
+**Nota de Urda (24 h, 28/10/2026).** Con modelos entrenados con todos los informes: completo C1 0,55, C2 0,48, C3 0,44, C4 0,47, C5 0,51, C6 0,49, C7 0,32 (prácticamente el sesgo del modelo: el texto apenas mueve la puntuación); solo hechos C1 0,69, C2 0,41, C3 0,42, C4 0,27, C5 0,77, C6 0,60, C7 0,26. Es un texto fuera de la distribución de entrenamiento (sin análisis ni causas) y un solo caso sin respuesta conocida: sirve para mostrar los límites, no para validar.

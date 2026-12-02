@@ -32,7 +32,7 @@
 
 After every railway accident, the Spanish Railway Accident Investigation Commission (CIAF) publishes a report with facts, analysis, causes and \emph{safety recommendations}. These recommendations are \textbf{human decisions}: investigators choose what has to change. RAIL-X trains a model that reads the facts, analysis and causes of a report (never its recommendations) and predicts which \textbf{recommendation categories} were issued. There are 7 categories and a report may have several: C1 infrastructure, C2 signalling, C3 rolling stock, C4 training, C5 procedures, C6 safety management system (SMS) and C7 level crossings.
 
-The goal is not to replace investigators but to \textbf{audit}. XAI shows what the model relies on (technical findings or shortcuts) and, through it, which recommendations the text of each report supports and which were issued. The differences are alerts to review. The natural stakeholder is \textbf{AITAT}, the authority created by Law 2/2024 that inherits the CIAF archive. The 2026 Adamuz and Urda accidents motivate the project, but their investigations are still open and no claim is made about them.
+The goal is not to replace investigators but to \textbf{audit}. XAI shows what the model relies on (technical findings or shortcuts) and, through it, which recommendations the text of each report supports and which were issued. The differences are alerts to review. The natural stakeholder is \textbf{AITAT}, the authority created by Law 2/2024 that inherits the CIAF archive. The 2026 Adamuz and Urda accidents motivate the project, but their investigations are still open: for Urda only the public note issued in the first 24 hours is used, to show the limits of the tool, with no claim about its causes.
 
 \section{Data and methods}
 
@@ -46,6 +46,7 @@ The goal is not to replace investigators but to \textbf{audit}. XAI shows what t
 \begin{itemize}
 \item \emph{Global}: TF-IDF coefficients and Integrated Gradients (IG) aggregated over the 15 most influential chunks of each category.
 \item \emph{Local}: exact contribution per chunk, IG, SHAP and LIME per word inside a chunk, counterfactuals (removing chunks or sections) and similar reports.
+\item \emph{By section}: the same model trained only on summary and facts, or only on analysis and causes, to separate what the type of event contributes from what the investigation contributes.
 \item \emph{Evaluation}: deletion faithfulness, label randomisation and cascading encoder randomisation (Adebayo et al., 2018), stability and agreement between methods.
 \end{itemize}
 A tabular extension on 30,717 accidents from the US Federal Railroad Administration (FRA) uses LightGBM, TreeSHAP, permutation importance and DiCE.
@@ -163,17 +164,31 @@ So I added an \emph{audit layer}, separate from the model, that reads that secti
 \label{fig:cascada}
 \end{figure}
 
-\textbf{8. FRA: SHAP exposes the leak but fails randomisation.} With all variables, LightGBM reaches an F1 of 0.674. SHAP shows that 6 of its top 10 features are only known \emph{after} the accident, and the honest model drops to 0.441. With shuffled labels, the global SHAP ranking resembles the real one ($\rho=0.83$): it partly reflects which variables can partition the data, not only which carry signal.
+\textbf{8. Does the recommendation come from the investigation or from the type of event?} I trained the same model, with the same protocol, reading only the summary and the facts (what is known in the first days). Overall it barely loses F1 (0.641 vs 0.673; 95\% CI of the difference $-0.14$ to $+0.04$), but it does lose AUC ($-0.06$; 95\% CI $-0.10$ to $-0.01$), and the loss is not uniform (Figure~\ref{fig:facts}, left). C1, C3 and C7 are predicted just as well from the facts: a derailment caused by the track or a level-crossing collision leads to predictable recommendations. C2, C4, C5 and C6 drop by 0.08--0.12 AUC, and C6 from the facts alone falls to 0.50, chance level: recommendations on training, procedures and safety management only appear when the investigation analyses them. Across the archive, 90\% of what was recommended and supported by the text is already supported by the facts-only model, and 28 recommendations are explained only by the analysis. For the audit, these human and organisational categories are where checking that the analysis supports the recommendation matters most.
 
-\textbf{The tool for AITAT.} The website lists the 299 reports with their alerts. Each one is analysed by a model that never saw it: the main model for 2016+ and Angrois, and cross-validation for 2006--2015. For each report it offers:
-\begin{itemize}
-\item an \emph{audit summary} with the status of each category, the main passage, robustness, the reason for not recommending, precedents and occurrences at the same place;
-\item the chunk map, the waterfall and the counterfactuals, also by section;
-\item the words according to IG, SHAP and LIME;
-\item the issued recommendations, with the passage that discusses each topic;
-\item similar reports.
-\end{itemize}
-It can also analyse a new report in the browser. Across the archive, the text supports 285 of the 393 issued categories (73\%). There are 4 unjustified strong candidate gaps and 3 recommendations with little support ($p<0.3$). In addition, 40 reports issue no recommendation at all, 29 of them without an explicit reason.
+\textbf{9. Urda: a text outside what the model knows.} The Urda note from the first 24 hours (28/10/2026) describes the collision and the LZB failure, but states that ``all hypotheses remain open''. The full model leaves all seven categories between 0.32 and 0.55, practically at its starting point: the waterfall is almost flat because the text barely moves the score. That is the right answer, and the explanation makes it visible: the decision comes from the model's bias, not from the text. The facts-only model is more decisive (C5 procedures 0.77, C1 0.69; Figure~\ref{fig:facts}, right), consistent with the telephone messages and degraded-mode operation, but it is a single case with no known answer and cannot be validated. AITAT issues recommendations in the final report; the tool is built to audit reports, not to anticipate them.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/hechos_en.pdf}
+\vspace{-14pt}
+\caption{Left: test AUC per category with the full report, with summary and facts only, and with analysis and causes only. Right: the Urda note read by the full model and by the facts-only model (both trained on all reports).}
+\label{fig:facts}
+\end{figure}
+
+\textbf{10. FRA: SHAP exposes the leak but fails randomisation.} With all variables, LightGBM reaches an F1 of 0.674. SHAP shows that 6 of its top 10 features are only known \emph{after} the accident, and the honest model drops to 0.441. With shuffled labels, the global SHAP ranking resembles the real one ($\rho=0.83$): it partly reflects which variables can partition the data, not only which carry signal.
+
+\section{The web tool}
+
+The website (\web) lists the 299 reports with their alerts and, for each one, a two-sentence audit summary meant to be skimmed (Figure~\ref{fig:web}; the interface is in Spanish). Below it are the interactive explanations: chunk map, waterfall, counterfactuals, words according to IG, SHAP and LIME, the reason for not recommending, events at the same place and similar reports. Each report is analysed by a model that never saw it (cross-validation for 2006--2015). A new report can also be analysed in the browser, without sending it to any server. Across the archive, the text supports 285 of the 393 issued categories (73\%); there are 4 strong unjustified possible gaps, 3 weakly supported recommendations and 40 reports without recommendations (29 without an explicit reason).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.74\textwidth]{figures/web_es.png}
+\vspace{-4pt}
+\caption{Audit summary of Figueres (ES-485) on the website: two sentences, the status of each category, the facts-only probability and the main passage. C7 is a justified gap, and the site points to ES-601, another accident at the same level crossing four months later.}
+\label{fig:web}
+\end{figure}
 
 \section{Conclusions}
 
@@ -182,6 +197,7 @@ It can also analyse a new report in the browser. Across the archive, the text su
 \item \textbf{Metrics and explanations can point in opposite directions.} Weighting recent reports raised F1 from 0.56 to 0.66, but the model started relying on case names. That is why selection rules were fixed before seeing the results.
 \item \textbf{Not all explanation levels are equally reliable.} The chunk contribution is exact, faithful and stable, and passes randomisation: it is the level AITAT can use. Word attribution depends on the method (Figure~\ref{fig:metodos}), and in the FRA table the global SHAP ranking fails label randomisation.
 \item \textbf{An explanation needs domain knowledge, and context.} ``bts'' looked like a shortcut and was a technical term. ``Pradell'' looked like memorisation and was a section with repeated accidents. The model detects what the text is about, but not the reasons for not recommending: it took an audit layer that reads the ``why not'' without introducing a leak. With it, 8 of the 12 gaps turned out to be justified.
+\item \textbf{Facts predict technical recommendations; the analysis, the human ones.} From the facts alone, C1, C3 and C7 are predicted just as well, but C4, C5 and C6 fall towards chance. Organisational recommendations are the ones that depend on the investigation, and therefore the ones most worth auditing.
 \item \textbf{What it explains and what it does not.} XAI explains the model and, through it, the \emph{criteria the CIAF used to decide its recommendations}. This yields real findings: the shift from level crossings to safety management, 17 recommendations that had to be reiterated (2009--2017) and the alerts of each report. What it cannot do is attribute causes to an accident.
 \item \textbf{Accuracy versus auditability.} The LLM is clearly better (+0.16 F1). This is not due to memory (without the text its AUC is 0.52), nor to sharing criteria with the labeller. But its justification is generated text, not a verifiable attribution. For AITAT, the main model is the auditable one and the LLM a second opinion.
 \end{enumerate}
@@ -200,6 +216,7 @@ It can also analyse a new report in the browser. Across the archive, the text su
 \item \textbf{Labels}: they were assigned by an LLM (kappa 0.92, but 0.76 for C6) and reflect contestable historical decisions; for Angrois, the European Commission asked for a new independent investigation. The model inherits these biases.
 \item \textbf{Incomplete anonymisation}: the \texttt{NOMBRE} marker still carries weight, acronyms are kept (``adif'' slips through) and 3-digit train numbers remain.
 \item \textbf{English appendix}: since 2020, Regulation (EU) 2020/572 requires an English summary, and segmentation included it in the input of 13 reports (18--20\% of the text in 3 of them). It is not a leak, but those reports repeat their summary.
+\item \textbf{Facts-only model and Urda}: the facts section of a final report is more elaborate than a 24-hour note, so the facts-only model is optimistic about what is known early on; Urda is a single case with no known answer.
 \item \textbf{Alerts}: the thresholds (0.3, 0.5, 0.7) are conventional and the alerts have not been verified by investigators. The reasons for not recommending are detected with text rules, which can miss unusual wording, and ``same place'' is matched by station or town name. There is also a risk of confusing ``the model relies on this passage'' with ``this caused the accident''.
 \end{itemize}
 

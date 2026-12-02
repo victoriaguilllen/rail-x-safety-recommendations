@@ -45,6 +45,7 @@ if [ "$RAPIDO" != "--rapido" ]; then
   step src.text.train_anonymized            # nombres anonimizados (~10 min la primera vez)
   step src.xai.text_global_ig --anonimizado # ~15 min
   step src.xai.text_sanity --anonimizado    # ~15 min
+  step src.text.early_warning --web         # solo hechos frente al informe completo (~20 min la primera vez)
   step src.text.improve                     # variantes del modelo de texto (~30 min la primera vez)
   step src.text.zero_shot
   step src.text.finetune                    # BETO (~25 min con MPS)
@@ -66,6 +67,8 @@ step src.xai.consistency
 
 # --- Web (site/, GitHub Pages) -----------------------------------------------------------------------
 step src.web.export_site                    # modelos, ejemplos con IG y resultados para la web (~10 min)
+step src.web.export_reports                 # análisis por informe y capa de auditoría (~1 h la primera vez)
+step src.report.figures                     # figuras del informe (report/figures)
 
 # --- Notebooks ---------------------------------------------------------------------------------------
 for nb in notebooks/0*.ipynb; do

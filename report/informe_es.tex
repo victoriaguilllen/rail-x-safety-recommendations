@@ -32,7 +32,7 @@
 
 Tras cada accidente ferroviario, la Comisión de Investigación de Accidentes Ferroviarios (CIAF) publica un informe con hechos, análisis, causas y \emph{recomendaciones de seguridad}. Esas recomendaciones son \textbf{decisiones humanas}: los investigadores eligen qué cambiar. RAIL-X entrena un modelo que lee los hechos, el análisis y las causas de un informe (nunca sus recomendaciones) y predice qué \textbf{categorías de recomendación} se emitieron. Hay 7 categorías y un informe puede tener varias: C1 infraestructura, C2 señalización, C3 material rodante, C4 formación, C5 procedimientos, C6 sistema de gestión de la seguridad (SGS) y C7 pasos a nivel.
 
-El objetivo no es sustituir a los investigadores, sino \textbf{auditar}. La XAI muestra en qué se apoya el modelo (hallazgos técnicos o atajos) y, a través de él, qué recomendaciones respalda el texto de cada informe y cuáles se emitieron. Las diferencias son alertas para revisar. El interlocutor natural es la \textbf{AITAT}, la autoridad creada por la Ley 2/2024 que hereda el archivo de la CIAF. Los accidentes de Adamuz y Urda (2026) motivan el proyecto, pero sus investigaciones siguen abiertas y no se hace ninguna afirmación sobre ellos.
+El objetivo no es sustituir a los investigadores, sino \textbf{auditar}. La XAI muestra en qué se apoya el modelo (hallazgos técnicos o atajos) y, a través de él, qué recomendaciones respalda el texto de cada informe y cuáles se emitieron. Las diferencias son alertas para revisar. El interlocutor natural es la \textbf{AITAT}, la autoridad creada por la Ley 2/2024 que hereda el archivo de la CIAF. Los accidentes de Adamuz y Urda (2026) motivan el proyecto, pero sus investigaciones siguen abiertas: de Urda solo se usa la nota pública de las primeras 24 horas, para mostrar hasta dónde llega la herramienta, sin ninguna afirmación sobre sus causas.
 
 \section{Datos y métodos}
 
@@ -46,6 +46,7 @@ El objetivo no es sustituir a los investigadores, sino \textbf{auditar}. La XAI 
 \begin{itemize}
 \item \emph{Global}: coeficientes del TF-IDF e Integrated Gradients (IG) agregado sobre los 15 fragmentos más influyentes de cada categoría.
 \item \emph{Local}: contribución exacta por fragmento, IG, SHAP y LIME por palabra dentro de un fragmento, contrafactuales (quitar fragmentos o secciones) e informes parecidos.
+\item \emph{Por secciones}: el mismo modelo entrenado solo con resumen y hechos, o solo con análisis y causas, para separar lo que aporta el tipo de suceso de lo que aporta la investigación.
 \item \emph{Evaluación}: fidelidad por borrado, randomización de etiquetas y en cascada del encoder (Adebayo et al., 2018), estabilidad y acuerdo entre métodos.
 \end{itemize}
 Una extensión tabular sobre 30.717 accidentes de la FRA (EE.~UU.) usa LightGBM, TreeSHAP, permutation importance y DiCE.
@@ -163,17 +164,31 @@ Por eso añadí una \emph{capa de auditoría}, separada del modelo, que lee esa 
 \label{fig:cascada}
 \end{figure}
 
-\textbf{8. FRA: SHAP delata la fuga, pero no supera la randomización.} Con todas las variables, LightGBM llega a un F1 de 0,674. SHAP muestra que 6 de sus 10 variables principales se conocen solo \emph{después} del accidente, y el modelo honesto baja a 0,441. Con etiquetas barajadas, el ranking SHAP global se parece al real ($\rho=0{,}83$): refleja en parte qué variables permiten particionar los datos, no solo cuáles tienen señal.
+\textbf{8. ¿La recomendación sale de la investigación o del tipo de suceso?} Entrené el mismo modelo, con el mismo protocolo, leyendo solo el resumen y los hechos (lo que se sabe en los primeros días). En conjunto apenas pierde F1 (0,641 frente a 0,673; IC95 de la diferencia $-0{,}14$ a $+0{,}04$), pero sí AUC ($-0{,}06$; IC95 $-0{,}10$ a $-0{,}01$), y la pérdida no es uniforme (Figura~\ref{fig:hechos}, izquierda). C1, C3 y C7 se predicen igual con los hechos: un descarrilamiento por la vía o un atropello en un paso a nivel llevan a recomendaciones previsibles. C2, C4, C5 y C6 caen entre 0,08 y 0,12 de AUC, y C6 con los hechos se queda en 0,50, el azar: las recomendaciones de formación, procedimientos y gestión de la seguridad solo aparecen cuando la investigación las analiza. En el archivo, el 90\,\% de lo recomendado y respaldado por el texto ya lo respalda el modelo de hechos, y 28 recomendaciones solo se explican por el análisis. Para la auditoría, esas categorías humanas y organizativas son donde más importa comprobar que el análisis sostiene la recomendación.
 
-\textbf{La herramienta para la AITAT.} La web lista los 299 informes con sus alertas. Cada uno se analiza con un modelo que no lo vio: el principal para los de 2016+ y Angrois, y validación cruzada para los de 2006--2015. Para cada informe ofrece:
-\begin{itemize}
-\item un \emph{resumen de auditoría} con el estado de cada categoría, el pasaje principal, la robustez, el motivo para no recomendar, los precedentes y los sucesos en el mismo lugar;
-\item el mapa de fragmentos, la cascada y los contrafactuales, también por secciones;
-\item las palabras según IG, SHAP y LIME;
-\item las recomendaciones emitidas, con el pasaje que trata su tema;
-\item los informes parecidos.
-\end{itemize}
-También permite analizar un informe nuevo en el navegador. En el archivo completo, el texto respalda 285 de las 393 categorías emitidas (73\,\%). Hay 4 posibles huecos fuertes sin justificar y 3 recomendaciones con poco respaldo ($p<0{,}3$). Además, 40 informes no emiten ninguna recomendación, y 29 de ellos sin un motivo explícito.
+\textbf{9. Urda: un texto fuera de lo que el modelo conoce.} La nota de las primeras 24 horas de Urda (28/10/2026) cuenta la colisión y la avería del LZB, pero dice que ``todas las hipótesis están abiertas''. El modelo completo deja las siete categorías entre 0,32 y 0,55, prácticamente en su punto de partida: la cascada es casi plana, porque el texto apenas mueve la puntuación. Es la respuesta correcta, y la explicación lo hace visible: la decisión viene del sesgo del modelo, no del texto. El modelo de hechos se decanta más (C5 procedimientos 0,77, C1 0,69; Figura~\ref{fig:hechos}, derecha), en línea con los telefonemas y la circulación en modo degradado, pero es un solo caso sin respuesta conocida y no se puede validar. La AITAT emite sus recomendaciones en el informe final; la herramienta está hecha para auditar informes, no para anticiparlos.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/hechos_es.pdf}
+\vspace{-14pt}
+\caption{Izquierda: AUC en test por categoría con el informe completo, solo con resumen y hechos y solo con análisis y causas. Derecha: la nota de Urda leída por el modelo completo y por el de hechos (ambos entrenados con todos los informes).}
+\label{fig:hechos}
+\end{figure}
+
+\textbf{10. FRA: SHAP delata la fuga, pero no supera la randomización.} Con todas las variables, LightGBM llega a un F1 de 0,674. SHAP muestra que 6 de sus 10 variables principales se conocen solo \emph{después} del accidente, y el modelo honesto baja a 0,441. Con etiquetas barajadas, el ranking SHAP global se parece al real ($\rho=0{,}83$): refleja en parte qué variables permiten particionar los datos, no solo cuáles tienen señal.
+
+\section{La herramienta web}
+
+La web (\web) lista los 299 informes con sus alertas y, para cada uno, un resumen de la auditoría en dos frases pensado para leerse por encima (Figura~\ref{fig:web}). Debajo están las explicaciones interactivas: mapa de fragmentos, cascada, contrafactuales, palabras según IG, SHAP y LIME, el motivo para no recomendar, los sucesos en el mismo lugar y los informes parecidos. Cada informe lo analiza un modelo que no lo vio (validación cruzada para 2006--2015). También permite analizar un informe nuevo en el navegador, sin enviarlo a ningún servidor. En el archivo, el texto respalda 285 de las 393 categorías emitidas (73\,\%); hay 4 posibles huecos fuertes sin justificar, 3 recomendaciones con poco respaldo y 40 informes sin recomendaciones (29 sin motivo explícito).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.74\textwidth]{figures/web_es.png}
+\vspace{-4pt}
+\caption{Resumen de auditoría de Figueres (ES-485) en la web: dos frases, el estado de cada categoría, la probabilidad con solo los hechos y el pasaje principal. C7 queda como hueco justificado y la web señala ES-601, otro accidente en el mismo paso a nivel cuatro meses después.}
+\label{fig:web}
+\end{figure}
 
 \section{Conclusiones}
 
@@ -182,6 +197,7 @@ También permite analizar un informe nuevo en el navegador. En el archivo comple
 \item \textbf{Métrica y explicación pueden ir en direcciones opuestas.} Dar peso a lo reciente subió el F1 de 0,56 a 0,66, pero el modelo pasó a apoyarse en nombres de casos. Por eso las reglas de selección se fijaron antes de ver los resultados.
 \item \textbf{No todos los niveles de explicación son igual de fiables.} La contribución por fragmento es exacta, fiel, estable y pasa la randomización: es el nivel que la AITAT puede usar. La atribución por palabra depende del método (Figura~\ref{fig:metodos}), y en la tabla de la FRA el ranking global de SHAP no supera la randomización de etiquetas.
 \item \textbf{Una explicación necesita a alguien que conozca el dominio, y contexto.} ``bts'' parecía un atajo y era un término técnico. ``Pradell'' parecía memorización y era un tramo con accidentes repetidos. El modelo detecta de qué trata el texto, pero no las razones para no recomendar: hacía falta una capa de auditoría que leyera el ``porqué no'' sin introducir una fuga. Así, 8 de los 12 huecos resultaron estar justificados.
+\item \textbf{Los hechos predicen el tipo de recomendación técnica; el análisis, la humana.} Con solo los hechos, C1, C3 y C7 se predicen igual, pero C4, C5 y C6 caen hasta el azar. Las recomendaciones organizativas son las que dependen de la investigación, y por tanto las que más merece la pena auditar.
 \item \textbf{Qué explica y qué no.} La XAI explica el modelo y, a través de él, el \emph{criterio con que la CIAF decidió sus recomendaciones}. De ahí salen hallazgos reales: el paso de pasos a nivel a gestión de la seguridad, 17 recomendaciones que se tuvieron que reiterar (2009--2017) y las alertas de cada informe. Lo que no permite es atribuir causas a un accidente.
 \item \textbf{Acierto frente a auditabilidad.} El LLM es claramente mejor (+0,16 de F1). No es por memoria (sin el texto, su AUC es 0,52) ni por compartir criterio con el etiquetador. Pero su justificación es texto generado, no una atribución verificable. Para la AITAT, el modelo principal es el auditable y el LLM, una segunda opinión.
 \end{enumerate}
@@ -200,6 +216,7 @@ También permite analizar un informe nuevo en el navegador. En el archivo comple
 \item \textbf{Etiquetas}: las puso un LLM (kappa 0,92, pero 0,76 en C6) y reflejan decisiones históricas discutibles; en Angrois, la Comisión Europea pidió una nueva investigación independiente. El modelo hereda esos sesgos.
 \item \textbf{Anonimización incompleta}: el marcador \texttt{NOMBRE} sigue pesando, las siglas se conservan (se cuela ``adif'') y quedan números de tren de 3 cifras.
 \item \textbf{Apéndice en inglés}: desde 2020, el Reglamento (UE) 2020/572 exige un resumen en inglés, y la segmentación lo incluyó en la entrada de 13 informes (en 3 de ellos, un 18--20\,\% del texto). No es una fuga, pero esos informes repiten su resumen.
+\item \textbf{Modelo de hechos y Urda}: la sección de hechos de un informe final está más elaborada que una nota de 24 horas, así que el modelo de hechos es optimista sobre lo que se sabe al principio; Urda es un solo caso sin respuesta conocida.
 \item \textbf{Alertas}: los umbrales (0,3; 0,5; 0,7) son convencionales y las alertas no están verificadas por investigadores. Los motivos para no recomendar se detectan con reglas de texto, que pueden fallar con redacciones inusuales, y el ``mismo lugar'' se identifica por el nombre de la estación o del municipio. Existe además el riesgo de confundir ``el modelo se apoya en este pasaje'' con ``esto causó el accidente''.
 \end{itemize}
 

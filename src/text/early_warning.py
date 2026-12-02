@@ -27,6 +27,7 @@ Salidas:
     data/interim/chunk_embeddings_hechos.npz, data/interim/chunk_embeddings_analisis_anon.npz
     reports/text_early_warning.csv       (F1 y AUC por variante, diferencias con IC95)
     reports/text_early_warning_auc.csv   (AUC por categoría y variante)
+    reports/text_early_warning_nota.csv  (con --nota: probabilidades de la nota con el modelo completo y el de hechos)
     reports/web_hechos.json              (con --web; lo incorpora `python -m src.web.export_reports --postproceso`)
 """
 
@@ -132,14 +133,17 @@ def main() -> None:
         from sentence_transformers import SentenceTransformer
 
         from src.text.train_embeddings import CHUNK_WORDS, ENCODER, chunk
-        C, tau, _ = chosen["hechos"]
-        model = fit_recent(C, tau, X["hechos"], Y, years)
         text = anonymize(" ".join(p.get_text() for p in fitz.open(args.nota)), lexicon)
         enc = SentenceTransformer(ENCODER)
         e = enc.encode([f"passage: {c}" for c in chunk(text, CHUNK_WORDS)], normalize_embeddings=True).mean(0, keepdims=True)
-        p = model.predict_proba(e)[0]
-        print(f"\nNota {args.nota.name} con el modelo de hechos (entrenado con todos los informes):")
-        print("  " + "  ".join(f"{c} {v:.0%}" for c, v in zip(CATEGORIES, p)))
+        rows = {}
+        for name in ("completo", "hechos"):
+            C, tau, _ = chosen[name]
+            rows[name] = fit_recent(C, tau, X[name], Y, years).predict_proba(e)[0]
+        print(f"\nNota {args.nota.name} (modelos entrenados con todos los informes):")
+        for name, p in rows.items():
+            print(f"  {name:<9}" + "  ".join(f"{c} {v:.0%}" for c, v in zip(CATEGORIES, p)))
+        pd.DataFrame(rows, index=CATEGORIES).to_csv("reports/text_early_warning_nota.csv")
 
 
 def web_predictions(full: pd.DataFrame, X: np.ndarray, C: float, tau) -> None:

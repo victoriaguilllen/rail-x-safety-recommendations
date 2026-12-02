@@ -4,7 +4,7 @@ Proyecto final de **Explainable Artificial Intelligence** (Universidad Pontifici
 
 Sistema explicable que analiza informes de investigación de accidentes ferroviarios (CIAF, España) y predice qué categorías de recomendación de seguridad se derivan de sus hallazgos. Extensión tabular con los microdatos de accidentes de la FRA (EE. UU.). La especificación completa está en [`rail-x-proyecto.md`](rail-x-proyecto.md).
 
-**Herramienta web de auditoría:** https://victoriaguilllen.github.io/rail-x-safety-recommendations/ (carpeta [`site/`](site/)). Lista los 299 informes con sus alertas (posibles huecos, huecos justificados por el propio informe, recomendaciones con poco respaldo, informes sin recomendaciones, posibles errores de etiqueta, sucesos en el mismo lugar). Para cada informe: resumen de auditoría, qué respalda el texto, mapa de contribuciones por fragmento, cascada de la puntuación, contrafactuales, palabras (IG, SHAP, LIME), recomendaciones emitidas con el pasaje que trata su tema e informes parecidos. Cada informe lo analiza un modelo que no lo vio (validación cruzada para 2006-2015). También analiza un informe propio en el navegador.
+**Herramienta web de auditoría:** https://victoriaguilllen.github.io/rail-x-safety-recommendations/ (carpeta [`site/`](site/)). Lista los 299 informes con un resumen de la auditoría en dos frases y sus alertas (posibles huecos, huecos justificados por el propio informe, recomendaciones con poco respaldo, informes sin recomendaciones, posibles errores de etiqueta, sucesos en el mismo lugar). Para cada informe: resumen de auditoría (con la probabilidad de un modelo que solo lee los hechos), qué respalda el texto, mapa de contribuciones por fragmento, cascada de la puntuación, contrafactuales, palabras (IG, SHAP, LIME), recomendaciones emitidas con el pasaje que trata su tema e informes parecidos. Cada informe lo analiza un modelo que no lo vio (validación cruzada para 2006-2015). También analiza un informe propio en el navegador.
 
 > La XAI de este proyecto explica **el modelo**, no los accidentes. El sistema es una herramienta de apoyo al análisis y no hace afirmaciones sobre investigaciones abiertas.
 
@@ -68,6 +68,7 @@ python -m src.text.zero_shot          # zero-shot con las definiciones de la gu�
 python -m src.text.finetune           # fine-tuning de BETO (~25 min con MPS)
 python -m src.text.llm_compare        # modelo principal frente a BETO y a un LLM que lee el informe
 python -m src.text.llm_checks         # ¿la ventaja del LLM es criterio compartido con el etiquetador o memoria?
+python -m src.text.early_warning --web # solo hechos frente al informe completo (~20 min la primera vez); --nota <pdf> aplica ambos a una nota
 ```
 
 Puente texto-tabla en FRA (fase 7, requiere el módulo A):
@@ -85,7 +86,7 @@ Informe: `report/informe_es.tex` y `report/report_en.tex` (figuras con `python -
 
 Todo de una vez: `bash reproducir.sh` (3-4 h; `--rapido` omite los pasos más lentos).
 
-Tests: `python -m pytest -q` (18 tests en unos segundos; los que comprueban la fuga de las recomendaciones y la exclusión de Angrois solo se ejecutan si existen los datos derivados).
+Tests: `python -m pytest -q` (32 tests en unos segundos; los que comprueban la fuga de las recomendaciones y la exclusión de Angrois solo se ejecutan si existen los datos derivados).
 
 ## Estructura
 
