@@ -37,3 +37,12 @@ def test_identificadores_y_pk():
 def test_nombres_seguidos_se_unen():
     lex = build_lexicon(CORPUS)
     assert anonymize("El tren va a Medina Sidonia hoy.", lex) == "El tren va a NOMBRE hoy."
+
+
+def test_alineada_coincide_y_recupera_nombres():
+    from src.text.anonymize import anonymize_aligned
+    lex = build_lexicon(CORPUS)
+    text = "El tren 25538 llegó a Medina Sidonia y a Toro."
+    anon, shown = anonymize_aligned(text, lex)
+    assert anon == anonymize(text, lex).split()
+    assert " ".join(shown) == text

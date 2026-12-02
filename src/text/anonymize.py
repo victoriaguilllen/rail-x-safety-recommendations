@@ -65,3 +65,39 @@ def anonymize(text: str, lexicon: set[str]) -> str:
 
     text = WORD.sub(repl, text)
     return re.sub(r"NOMBRE(?:[ \t-]+NOMBRE)+", "NOMBRE", text)
+
+
+# ---------- Para la web: anonimizar recordando qué había en cada marcador ----------
+_S_NUM, _S_NAME, _S_END = "", "", ""
+
+
+def anonymize_aligned(text: str, lexicon: set[str]) -> tuple[list[str], list[str]]:
+    """Mismo resultado que anonymize(), palabra a palabra, junto con el texto original de cada palabra.
+
+    Devuelve (palabras_anonimizadas, palabras_para_mostrar): las mismas palabras que anonymize(t).split(),
+    y en la segunda lista cada marcador NOMBRE / NUM sustituido por el texto original. Sirve para enseñar el
+    informe legible y, a la vez, explicar exactamente lo que leyó el modelo.
+    """
+    originals: list[str] = []
+
+    def keep(kind: str, original: str) -> str:
+        originals.append(original)
+        return f"{kind}{len(originals) - 1}{_S_END}"
+
+    text = ID.sub(lambda m: keep(_S_NUM, m.group(0)), text)
+    text = WORD.sub(lambda m: keep(_S_NAME, m.group(0)) if is_name(m.group(0), lexicon) else m.group(0), text)
+    name = re.escape(_S_NAME) + r"(\d+)" + re.escape(_S_END)
+
+    def merge(m: re.Match) -> str:
+        parts = re.split(f"({name})", m.group(0))
+        shown = "".join(originals[int(p[1:-1])] if p.startswith(_S_NAME) else p for p in parts
+                        if p and not p.isdigit())
+        return keep(_S_NAME, shown)
+
+    text = re.sub(f"{name}(?:[ \\t-]+{name})+", merge, text)
+    token = re.compile(f"([{_S_NUM}{_S_NAME}])(\\d+){_S_END}")
+    words = text.split()
+    anon = [token.sub(lambda m: "NUM" if m.group(1) == _S_NUM else "NOMBRE", w) for w in words]
+    shown = [token.sub(lambda m: originals[int(m.group(2))], w) for w in words]
+    return anon, shown
+

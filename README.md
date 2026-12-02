@@ -4,7 +4,7 @@ Proyecto final de **Explainable Artificial Intelligence** (Universidad Pontifici
 
 Sistema explicable que analiza informes de investigación de accidentes ferroviarios (CIAF, España) y predice qué categorías de recomendación de seguridad se derivan de sus hallazgos. Extensión tabular con los microdatos de accidentes de la FRA (EE. UU.). La especificación completa está en [`rail-x-proyecto.md`](rail-x-proyecto.md).
 
-**Web interactiva de explicabilidad:** https://victoriaguilllen.github.io/rail-x-safety-recommendations/ (carpeta [`site/`](site/)). Permite elegir informes de ejemplo o subir uno propio (se anonimiza en el navegador igual que en Python) y ver la predicción, las contribuciones por fragmento, Integrated Gradients, contrafactuales e informes parecidos.
+**Herramienta web de auditoría:** https://victoriaguilllen.github.io/rail-x-safety-recommendations/ (carpeta [`site/`](site/)). Lista los 299 informes con sus alertas (posibles huecos, huecos justificados por el propio informe, recomendaciones con poco respaldo, informes sin recomendaciones, posibles errores de etiqueta, sucesos en el mismo lugar). Para cada informe: resumen de auditoría, qué respalda el texto, mapa de contribuciones por fragmento, cascada de la puntuación, contrafactuales, palabras (IG, SHAP, LIME), recomendaciones emitidas con el pasaje que trata su tema e informes parecidos. Cada informe lo analiza un modelo que no lo vio (validación cruzada para 2006-2015). También analiza un informe propio en el navegador.
 
 > La XAI de este proyecto explica **el modelo**, no los accidentes. El sistema es una herramienta de apoyo al análisis y no hace afirmaciones sobre investigaciones abiertas.
 
@@ -59,6 +59,7 @@ python -m src.text.mask_shortcuts --embeddings     # enmascarado también en el 
 python -m src.text.train_anonymized   # anonimizar nombres propios: el modelo deja de memorizar casos (~10 min)
 python -m src.xai.text_global_ig --anonimizado     # IG global del modelo anonimizado (~15 min)
 python -m src.xai.text_sanity --anonimizado        # sanity checks del modelo anonimizado (~15 min)
+python -m src.report.figures          # figuras de ejemplos de explicabilidad para el informe (report/figures)
 python -m src.xai.text_insights       # evolución, recomendaciones recurrentes, huecos
 python -m src.text.compare_models     # IC95 bootstrap del test temporal
 python -m src.text.temporal_shift     # correcciones del cambio de distribución temporal
@@ -78,7 +79,9 @@ python -m src.tabular.improve_fra     # variables nuevas para FRA (no mejoran)
 
 Documentación técnica: [`docs/datos.md`](docs/datos.md) (fuentes y hallazgos), [`docs/fra_variables.md`](docs/fra_variables.md) (fuga en FRA), [`docs/guia_etiquetado.md`](docs/guia_etiquetado.md), [`docs/fra_resultados.md`](docs/fra_resultados.md), [`docs/texto_resultados.md`](docs/texto_resultados.md), [`docs/consistencia_resultados.md`](docs/consistencia_resultados.md).
 
-Web (fase 8): `python -m src.web.export_site` regenera `site/data/` y `site/img/` a partir de los modelos y de `reports/`. Para verla en local: `python -m http.server -d site` y abrir http://localhost:8000. Se publica sola en GitHub Pages con [`.github/workflows/pages.yml`](.github/workflows/pages.yml) (una vez: Settings → Pages → Source: GitHub Actions). El navegador reproduce los dos modelos de texto: TF-IDF desde el vocabulario y los coeficientes exportados, y el modelo principal con Transformers.js (`Xenova/multilingual-e5-base` en fp16, mismas probabilidades que Python; la versión int8 se desvía hasta 0,18 y no se usa).
+Web (fase 8): `python -m src.web.export_site` exporta el modelo para el navegador y los ejemplos con SHAP y LIME; `python -m src.web.export_reports` (~1 h la primera vez, por el IG) exporta el análisis de cada informe a `site/data/informes/` y la capa de auditoría (`src/web/audit_reasons.py`: motivos para no recomendar, leídos con reglas de la sección de recomendaciones, que el modelo nunca ve). Para verla en local: `python -m http.server -d site` y abrir http://localhost:8000. Se publica sola en GitHub Pages con [`.github/workflows/pages.yml`](.github/workflows/pages.yml). El navegador reproduce el modelo principal con Transformers.js (`Xenova/multilingual-e5-base` en fp16, mismas probabilidades que Python) y anonimiza igual que Python (paridad 299/299).
+
+Informe: `report/informe_es.tex` y `report/report_en.tex` (figuras con `python -m src.report.figures`).
 
 Todo de una vez: `bash reproducir.sh` (3-4 h; `--rapido` omite los pasos más lentos).
 

@@ -311,3 +311,15 @@ Modelo: el principal (embeddings + LR, 2006-2015 con recencia). `reports/text_sa
 - **Fuga de datos encontrada con los tests (31/10/2026).** El test `test_entrada_del_modelo_no_contiene_las_recomendaciones` encontró 7 informes en los que el texto de las recomendaciones estaba dentro de la entrada del modelo. El RESUMEN de muchos informes termina con la tabla de recomendaciones, encabezada por una línea suelta "Recomendaciones" que `segment.py` no reconocía (solo "Recomendaciones:"). Al corregirlo cambió la entrada de **31 informes**. Efecto: el F1 out-of-fold del TF-IDF bajó de 0,670 a 0,634 (la fuga lo inflaba ~3,6 puntos, porque memorizaba la redacción de las recomendaciones) y el de los embeddings de 0,684 a 0,680. Todas las cifras de este documento son posteriores a la corrección.
 
 - El primer entrenamiento de embeddings murió por falta de memoria (exit 137) al codificar todo el corpus de una vez mientras corría la descarga. Ahora la caché (`data/interim/chunk_embeddings.npz`) es incremental por informe: guarda cada 20 informes, con lotes de 8 y `max_seq_length` de 512.
+
+## Herramienta de auditoría y capa del «porqué no» (2/12/2026)
+
+`python -m src.web.export_reports` analiza los 299 informes, cada uno con un modelo que no lo vio: el principal para 2016+ y Angrois, y validación cruzada de 5 particiones (mismo protocolo, C y tau) para 2006-2015. Estado de cada categoría: coincide (emitida, p ≥ 0,5), posible hueco (no emitida, p ≥ 0,7), hueco débil (0,5-0,7), respaldo parcial (emitida, 0,3-0,5) y poco respaldo (emitida, p < 0,3). En el archivo, el texto respalda 285 de las 393 categorías emitidas (73 %); hay 12 posibles huecos fuertes, 184 débiles y 3 recomendaciones con poco respaldo (ES-10699 C2, ES-2079 C4, ES-936 C6).
+
+**Capa de auditoría** (`src/web/audit_reasons.py`, separada del modelo, que nunca lee la sección de recomendaciones): con reglas explícitas extrae de esa sección por qué no se recomienda y lo clasifica (medida prevista o en marcha, protección existente, circunstancias, competencia de otro organismo, recomendación anterior, sin motivo). También detecta propuestas que no figuran en la base europea y busca otros sucesos en el mismo lugar (nombre de la estación o del municipio).
+
+- De los 12 huecos fuertes (todos C7, 2006-2009): 8 justificados por el propio informe, 3 sin motivo explícito (ES-771, ES-772, ES-769) y 1 posible error de etiqueta (ES-14, que propone agilizar la supresión de su paso a nivel). Otro posible error de etiqueta: ES-653 (recomendación 66/08-1).
+- 40 informes no emiten ninguna recomendación, y 29 de ellos sin motivo explícito.
+- Seguimiento: ES-485 (Figueres, 03/06/2008) no recomienda porque «está prevista la supresión del paso a nivel», y ES-601 (18/10/2008) es otro accidente en el mismo paso a nivel (PK 247,215).
+
+**Apéndice en inglés.** Desde 2020, el Reglamento (UE) 2020/572 exige un resumen en inglés, y la segmentación lo incluyó en la entrada de 13 informes (en ES-10002, ES-6274 y ES-10126, un 18-20 % de las palabras). No es una fuga (las recomendaciones en inglés ya se limpiaban), pero esos informes repiten su resumen. Pendiente: quitarlo y reentrenar.
