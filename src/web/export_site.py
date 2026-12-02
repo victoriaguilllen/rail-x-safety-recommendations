@@ -44,6 +44,7 @@ from src.text.train_embeddings import CHUNK_WORDS, fit_recent
 
 from src.xai.text_global import CATEGORY_NAMES
 from src.xai.text_local import TextExplainer
+from src.web.titles import load_places, spanish_title
 from src.web.word_attributions import WordAttributions
 
 MAIN_MODEL = "models/text_embeddings_anon.joblib"
@@ -102,13 +103,14 @@ def main() -> None:
     labels = pd.read_csv("data/processed/labels_recs.csv")[["rec_id", "label_main", "label_secondary", "source"]]
     recs = recs.merge(labels, on="rec_id", how="left")
     titles = recs.drop_duplicates("occurrence_id").set_index("occurrence_id")["Title"]
+    places = load_places()  # títulos de ERAIL en inglés -> español (src/web/titles.py)
     proba_all = ex.pipe.predict_proba(ex.doc_vecs)
     years = data["year"].values
     corpus = []
     for i, row in data.iterrows():
         rr = recs[recs["occurrence_id"] == row["occurrence_id"]].sort_values("rec_id")
         corpus.append({
-            "id": row["occurrence_id"], "year": int(row["year"]), "title": str(titles.get(row["occurrence_id"], "")),
+            "id": row["occurrence_id"], "year": int(row["year"]), "title": spanish_title(titles.get(row["occurrence_id"], ""), places.get(row["occurrence_id"])),
             "labels": [c for c in CATEGORIES if row[c]],
             "split": "angrois" if row["occurrence_id"] == ANGROIS else
                      ("train" if years[i] <= 2012 else "val" if years[i] <= 2015 else "test"),
