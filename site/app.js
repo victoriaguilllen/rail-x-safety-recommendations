@@ -95,6 +95,47 @@ const isJust = (x, c) => (x.justificadas || x.auditoria?.justificadas || []).inc
 const isEnglish = (t) => (t.match(/\b(the|and|of|to|in|for|with|be|by|which)\b/gi) || []).length / Math.max(1, t.split(/\s+/).length) > 0.08;
 const NO_REC = /no se (?:establecen|establece|emiten|formulan|proponen|estima|considera)[^.]{0,80}?recomend|ninguna recomendaci/i;
 
+// ---------- la auditoría de un informe en dos frases (índice y página del informe) ----------
+const lc = (c) => `${c} (${nameOf(c).toLowerCase()})`;
+const list = (a) => (a.length <= 1 ? a.join("") : `${a.slice(0, -1).join(", ")} y ${a[a.length - 1]}`);
+const WHY = { medida_en_marcha: "la medida ya está prevista o en marcha", proteccion_existente: "ya existe una protección o alternativa",
+  circunstancias: "por las circunstancias del suceso", competencia: "corresponde a otro organismo", ya_recomendado: "ya se había recomendado antes" };
+function brief(x) {
+  const em = x.labels, P = x.proba, H = x.hechos, A = x.auditoria || {};
+  const st = CATEGORIES.map((c, k) => ({ c, k, s: status(P[k], em.includes(c), isJust(x, c)).key }));
+  const of = (key) => st.filter((r) => r.s === key).map((r) => r.c);
+  const gaps = of("gap"), uns = of("unsupported"), just = of("justified");
+  const why = [...new Set(x.motivo || (A.motivos || []).map((m) => m.tipo))].filter((m) => WHY[m]);
+  const prop = x.propuesta_sin_registrar ?? A.propuesta_sin_registrar;
+  const lugar = typeof x.mismo_lugar === "number" ? x.mismo_lugar : (A.mismo_lugar || []).length;
+  const pl = (n, one, many) => (n === 1 ? one : many);
+  const k = (c) => CATEGORIES.indexOf(c);
+  const backed = em.filter((c) => P[k(c)] >= 0.5);
+  let s1;
+  if (!em.length) {
+    s1 = `No emitió recomendaciones${why.length ? ` y lo justifica: ${list(why.map((m) => WHY[m]))}` : " ni da un motivo explícito"}${gaps.length ? `, aunque su texto apunta a ${list(gaps.map(lc))}.` : "."}`;
+  } else {
+    s1 = `Recomendó sobre ${list(em.map(lc))}`;
+    const extra = [];
+    if (gaps.length) extra.push(`el texto apunta además a ${list(gaps.map(lc))} sin recomendarla${pl(gaps.length, "", "s")} ni explicar por qué`);
+    if (uns.length) extra.push(`${list(uns)} tiene${pl(uns.length, "", "n")} poco apoyo en el texto`);
+    if (backed.length === em.length) s1 += extra.length ? `; el texto lo respalda, pero ${extra.join(", y ")}.` : " y el texto lo respalda, sin huecos claros.";
+    else if (!backed.length) s1 += `, pero el texto no lo respalda con claridad${extra.length ? `; además, ${extra.join(", y ")}` : ""}.`;
+    else s1 += `; el texto respalda ${list(backed)}${extra.length ? `, pero ${extra.join(", y ")}` : ", y el resto solo en parte"}.`;
+  }
+  let s2 = "";
+  const early = H ? backed.filter((c) => H[k(c)] >= 0.5) : [];
+  const fromAnalysis = H ? backed.filter((c) => H[k(c)] < 0.5) : [];
+  if (prop) s2 = "Conviene revisar la etiqueta: la sección de recomendaciones propone medidas que no figuran en la base de datos europea.";
+  else if (just.length) s2 = `El texto también respalda ${list(just.map(lc))}, pero el propio informe explica por qué no se recomendó${lugar ? `; hay ${pl(lugar, "otro suceso", `${lugar} sucesos más`)} en el mismo lugar, así que conviene comprobar si la medida se ejecutó` : ""}.`;
+  else if (gaps.length && lugar) s2 = `Hay ${pl(lugar, "otro suceso", `${lugar} sucesos más`)} en el mismo lugar: conviene ver si la medida ya existía o se pidió antes.`;
+  else if (gaps.length) s2 = "Es un caso para que lo revise un investigador: el hueco no es un error demostrado.";
+  else if (fromAnalysis.length) s2 = `${list(fromAnalysis.map(lc))} ${pl(fromAnalysis.length, "sale", "salen")} del análisis de la investigación${early.length ? `, mientras que ${list(early)} ya se ${pl(early.length, "intuía", "intuían")} con los hechos` : ""}.`;
+  else if (early.length) s2 = early.length === em.length ? `${pl(em.length, "La recomendación ya se intuía", "Todas ya se intuían")} con los hechos: es lo habitual en este tipo de suceso.` : `${list(early)} ya se ${pl(early.length, "intuía", "intuían")} con los hechos del suceso.`;
+  else if (!em.length && !why.length) s2 = "Para la auditoría, la pregunta es si estaba justificado no recomendar nada.";
+  else if (em.length) s2 = "Conviene leer el pasaje principal de cada categoría para ver si el análisis trata ese tema.";
+  return [s1, s2];
+}
 // ---------- datos ----------
 const S = { index: null, rep: null, cat: 0, frag: null, method: "ig", sort: { key: "year", dir: -1 }, filters: { q: "", cat: "", alert: "", from: "", to: "" }, removed: new Set() };
 
@@ -153,6 +194,9 @@ function renderIndex() {
   const noRecNoWhy = noRec.filter((x) => !x.motivo?.some((m) => m !== "sin_motivo")).length;
   const propN = I.filter((x) => x.propuesta_sin_registrar).length;
   const years = [...new Set(I.map((x) => x.year))].sort();
+  // de lo emitido y respaldado por el texto, ¿cuánto se intuía ya solo con los hechos?
+  const backedEm = I.flatMap((x) => x.hechos ? x.labels.map((c) => CATEGORIES.indexOf(c)).filter((k) => x.proba[k] >= 0.5).map((k) => x.hechos[k] >= 0.5) : []);
+  const earlyN = backedEm.filter(Boolean).length;
 
   const f = S.filters;
   const search = el("input", { type: "search", placeholder: "Buscar por lugar, tipo de suceso o identificador…", value: f.q, "aria-label": "Buscar" });
@@ -206,7 +250,8 @@ function renderIndex() {
       return el("tr", { tabindex: 0, onclick: go, onkeydown: (e) => { if (e.key === "Enter") go(); } },
         el("td", { class: "num" }, date || x.year),
         el("td", { class: "t-title" }, el("div", {}, kind), el("div", { class: "muted" }, place.join(" · ")),
-          el("small", {}, x.id, x.split === "test" ? " · 2016+" : x.split === "angrois" ? " · caso de estudio" : "")),
+          el("small", {}, x.id, x.split === "test" ? " · 2016+" : x.split === "angrois" ? " · caso de estudio" : ""),
+          el("p", { class: "brief" }, brief(x).join(" "))),
         el("td", {}, el("div", { class: "chips" }, x.labels.length ? x.labels.map((c) => el("span", { class: "chip on", title: nameOf(c) }, c)) : el("span", { class: "fine" }, "ninguna"))),
         el("td", {}, el("div", { class: "chips" }, exp.length ? exp.map((c) => el("span", { class: "chip exp", title: `${nameOf(c)}: ${fmt(x.proba[CATEGORIES.indexOf(c)])}` }, c)) : el("span", { class: "fine" }, "ninguna"))),
         el("td", {}, el("div", { class: "alerts" },
@@ -231,6 +276,7 @@ function renderIndex() {
       tile(withUns, "con alguna recomendación de poco respaldo", "emitida con p < 0,3"),
       tile(noRec.length, "no emiten ninguna recomendación", `${noRecNoWhy} sin un motivo explícito`),
       tile(propN, "posibles errores de etiqueta", "la sección propone medidas que no figuran en la base europea"),
+      backedEm.length ? tile(`${Math.round((100 * earlyN) / backedEm.length)} %`, "de lo recomendado y respaldado ya se intuía con los hechos", `${backedEm.length - earlyN} recomendaciones solo se explican por el análisis`) : null,
       tile(reit, "reiteran o insisten en medidas anteriores", "posible señal de que no se aplicaron a tiempo")),
     el("div", { class: "filters" }, search, catSel, alertSel, fromSel, toSel, count),
     el("div", { class: "table-wrap" }, el("table", {}, el("caption", { class: "sr-only" }, "Informes de la CIAF"), thead, tbody)));
@@ -292,7 +338,7 @@ function drawSummary() {
     const emitted = R.labels.includes(c), p = R.proba[k];
     const top = argmax(R.contrib.map((r) => r[k]));
     const cf = minimalCounterfactual(R.contrib, R.b, k, Math.max(1, R.chunks.length - 1));
-    return { c, k, emitted, p, s: status(p, emitted, isJust(R, c)), top, cf };
+    return { c, k, emitted, p, h: R.hechos?.[k], s: status(p, emitted, isJust(R, c)), top, cf };
   });
   const A = R.auditoria || { motivos: [], mismo_lugar: [] };
   const why = A.motivos.filter((m) => m.tipo !== "sin_motivo");
@@ -344,6 +390,11 @@ function drawSummary() {
     const gapNote = gaps.map((r) => `${share(r.c)} de ${R.similar.length} recibieron ${r.c}`).join("; ");
     facts.push(["Informes parecidos", `El más parecido es ${R.similar[0].id} (${R.similar[0].year}, similitud ${fmt(R.similar[0].sim)}).${gapNote ? ` De los parecidos, ${gapNote}.` : ""}`]);
   }
+  if (R.hechos && emittedN) {
+    const early = rows.filter((r) => r.emitted && r.p >= 0.5 && r.h >= 0.5).map((r) => r.c);
+    const late = rows.filter((r) => r.emitted && r.p >= 0.5 && r.h < 0.5).map((r) => r.c);
+    if (early.length || late.length) facts.push(["¿Se intuía con los hechos?", `${early.length ? `${list(early)}: sí, un modelo que solo lee el resumen y los hechos ya ${early.length > 1 ? "las" : "la"} respalda (típico del tipo de suceso).` : ""}${early.length && late.length ? " " : ""}${late.length ? `${list(late)}: no, solo aparece${late.length > 1 ? "n" : ""} al leer el análisis y las causas; es la parte que aporta la investigación.` : ""}`]);
+  }
   if (R.reiteraciones?.length) facts.push(["Reiteraciones", `El informe reitera o insiste en recomendaciones o medidas anteriores (${R.reiteraciones.length} menciones): posible señal de que no se aplicaron a tiempo.`]);
   if (R.llm) {
     const agree = CATEGORIES.filter((c, k) => (R.llm.proba[k] >= 0.5) === (R.proba[k] >= 0.5)).length;
@@ -352,20 +403,23 @@ function drawSummary() {
 
   const goCat = (r) => selectCat(r.k, "evidencia");
   const table = el("table", { class: "sum-table" },
-    el("thead", {}, el("tr", {}, ["Categoría", "Emitida", "Respaldo en el texto", "Estado", "Pasaje principal", "Robustez"].map((t) => el("th", { scope: "col" }, t)))),
+    el("thead", {}, el("tr", {}, ["Categoría", "Emitida", "Respaldo en el texto", ...(R.hechos ? ["Solo con los hechos"] : []), "Estado", "Pasaje principal", "Robustez"].map((t) => el("th", { scope: "col" }, t)))),
     el("tbody", {}, rows.map((r) => el("tr", { tabindex: 0, onclick: () => goCat(r), onkeydown: (e) => { if (e.key === "Enter") goCat(r); } },
       el("td", {}, el("b", { class: "num" }, r.c), " ", nameOf(r.c)),
       el("td", {}, r.emitted ? "Sí" : "No"),
       el("td", { class: "num" }, el("span", { class: "pbar", "aria-hidden": "true" }, el("span", { style: `width:${r.p * 100}%` })), fmt(r.p)),
+      R.hechos ? el("td", { class: "num fine", title: "Probabilidad de un modelo que solo lee el resumen y los hechos (lo que se sabe en los primeros días)" }, fmt(r.h)) : null,
       el("td", {}, stEl(r.s)),
       el("td", {}, r.p >= 0.3 || r.emitted ? el("button", { class: "linkbtn", onclick: (e) => { e.stopPropagation(); selectCat(r.k); openFrag(r.top); } }, fragLabel(R, r.top)) : el("span", { class: "fine" }, "–")),
       el("td", { class: "fine" }, r.p >= 0.5 ? (r.cf.flipped ? `cambia al quitar ${r.cf.removed.length} de ${R.chunks.length}` : "no cambia") : "–")))));
 
   card("resumen", "", "Resumen de auditoría", null,
+    R.kind === "upload" ? null : el("p", { class: "brief-lead" }, el("b", {}, "En dos frases. "), brief(R).join(" ")),
     el("div", { class: "verdict" }, verdict, " ", extra.join(" ")),
     el("div", { style: "overflow-x:auto" }, table),
     el("div", { class: "facts" }, facts.map(([t, x]) => el("div", { class: "fact" }, el("b", {}, t), x))),
     el("p", { class: "caveat" }, "Cómo leerlo: el «respaldo en el texto» es la probabilidad que da el modelo a cada categoría leyendo solo hechos, análisis y causas. ",
+      "«Solo con los hechos» es la misma probabilidad con un modelo que solo lee resumen y hechos: si ya es alta, la recomendación era previsible por el tipo de suceso. ",
       "Un posible hueco no es un error demostrado, sino un caso para que lo revise un investigador. La herramienta explica el texto, no las causas del accidente."));
   $("#resumen > section").classList.add("summary");
 }

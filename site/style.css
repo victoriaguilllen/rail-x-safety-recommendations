@@ -100,6 +100,8 @@ td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: to
 tbody tr { cursor: pointer; }
 tbody tr:hover, tbody tr:focus-visible { background: var(--surface-2); outline: none; }
 .t-title { max-width: 420px; }
+.t-title .brief { margin: 4px 0 0; font-size: .8rem; line-height: 1.35; color: var(--ink-2); max-width: 60ch; }
+.brief-lead { font-size: 1rem; line-height: 1.5; margin: 0 0 10px; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--surface-2, transparent); }
 .t-title small { display: block; color: var(--ink-3); font-family: var(--mono); font-size: .74rem; }
 .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: auto; max-height: 72vh; }
 

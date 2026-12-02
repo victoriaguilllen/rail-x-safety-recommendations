@@ -59,6 +59,7 @@ INDEX = Path("site/data/indice.json")
 IG_CACHE = Path("data/interim/web_ig_cache.json")
 IG_STEPS = 50
 N_FOLDS = 5
+HECHOS = Path("reports/web_hechos.json")
 N_SIMILAR = 6
 SECTION_NAMES = {"sec_resumen": "resumen", "sec_hechos": "hechos", "sec_analisis": "análisis", "sec_causas": "causas"}
 
@@ -308,6 +309,8 @@ def postprocess() -> None:
         file=lambda d: d["local_path"].map(lambda p: Path(p).stem)).set_index("file")["url"]
     url_of = {oid: urls.get(f) for oid, f in zip(full["occurrence_id"], full["file"])}
     audit = audit_layer(full, index)
+    # modelo de «aviso temprano» (solo resumen + hechos), de src.text.early_warning --web
+    hechos = json.loads(HECHOS.read_text()) if HECHOS.exists() else {}
     for x in index:
         x["url"] = url_of.get(x["id"])
         a = audit[x["id"]]
@@ -316,10 +319,12 @@ def postprocess() -> None:
         x["motivo"] = sorted({m["tipo"] for m in a["motivos"]})
         x["propuesta_sin_registrar"] = a["propuesta_sin_registrar"]
         x["mismo_lugar"] = len(a["mismo_lugar"])
+        x["hechos"] = hechos.get(x["id"])
         path = OUT / f"{x['id']}.json"
         report = json.loads(path.read_text())
         report["url"] = x["url"]
         report["auditoria"] = a
+        report["hechos"] = x["hechos"]
         path.write_text(json.dumps(report, ensure_ascii=False))
     INDEX.write_text(json.dumps(index, ensure_ascii=False))
     print(f"Postproceso: {sum(bool(x['url']) for x in index)} enlaces a PDF, similitud.bin ({len(index)} informes); "
