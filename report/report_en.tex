@@ -4,7 +4,7 @@
 \usepackage[english]{babel}
 \usepackage{lmodern}
 \usepackage[margin=2cm]{geometry}
-\usepackage{booktabs,tabularx,graphicx,enumitem,xcolor,amsmath,float}
+\usepackage{array,booktabs,tabularx,graphicx,enumitem,xcolor,amsmath,float}
 \usepackage[font=small,labelfont=bf]{caption}
 \usepackage[hidelinks]{hyperref}
 \setlist{nosep,leftmargin=*}
@@ -12,11 +12,12 @@
 \setlength{\parindent}{0pt}
 \setlength{\textfloatsep}{8pt}
 \setlength{\floatsep}{6pt}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
 \newcommand{\web}{\url{https://victoriaguilllen.github.io/rail-x-safety-recommendations/}}
 \newcommand{\repo}{\url{https://github.com/victoriaguilllen/rail-x-safety-recommendations}}
 
 \title{\vspace{-1.2cm}\textbf{RAIL-X: from railway accident to safety recommendation}\\[2pt]
-\large Angrois as an explainable AI case study on Spanish accident investigation reports}
+\large An explainable AI case study on Spanish accident investigation reports}
 \author{Victoria Guillén de la Torre\\\small Explainable Artificial Intelligence · Universidad Pontificia Comillas · 2026/2027}
 \date{\vspace{-0.6cm}}
 
@@ -30,105 +31,65 @@
 
 \section{Introduction}
 
-After every railway accident, the Spanish Railway Accident Investigation Commission (CIAF) publishes a report with facts, analysis, causes and \emph{safety recommendations}. Recommendations are \textbf{human decisions}: investigators choose what has to change. RAIL-X trains a model that reads the facts, analysis and causes of a report (never its recommendations) and predicts which \textbf{recommendation categories} were issued: C1 infrastructure, C2 signalling, C3 rolling stock, C4 training, C5 procedures, C6 safety management system (SMS) and C7 level crossings. The model is not meant to recommend but to \textbf{audit}: XAI shows which passages support each category, so one can check whether what was recommended follows from the report's own analysis.
+\textbf{Problem.} After every railway accident, the Spanish Railway Accident Investigation Commission (CIAF) publishes a report with facts, analysis, causes and \emph{safety recommendations}. Recommendations are \textbf{human decisions}: investigators choose what has to change. The task is multi-label text classification: the \emph{input} is the facts, analysis and causes of a report (never its recommendations); the \emph{output} is which \textbf{recommendation categories} were issued: C1 infrastructure, C2 signalling, C3 rolling stock, C4 training, C5 procedures, C6 safety management system (SMS) and C7 level crossings.
 
-The work is built around one question and one case. The question: \emph{do the CIAF's recommendations follow from its analysis, and are they repeated because they are not implemented?} The case: \textbf{Angrois} (Santiago de Compostela, 24/07/2013; 80 deaths), the most serious accident in the archive. It was excluded from training from the start, so the model analyses it without having seen it. Angrois is first explained with every technique, then compared with the reports the model finds most similar, and finally the 299 reports are used to check whether the observations generalise. The natural stakeholder is \textbf{AITAT}, the authority that replaced the CIAF in 2026 and inherits its archive. No causes or responsibilities are attributed to any accident.
+\textbf{Motivation and stakeholder.} The goal is not to recommend but to \textbf{audit} the archive: do the recommendations follow from each report's analysis? Which topics were analysed but not recommended? Which lessons are repeated? The stakeholder is \textbf{AITAT}, the authority created by Law 2/2024, which replaced the CIAF in 2026 and inherits its archive. Here explainability is not an add-on: a prediction without the passage that justifies it is useless to an investigator, and only the explanation shows whether the model relies on technical findings or on shortcuts (case names, label leaks). The 2026 Adamuz and Urda accidents motivate the project; their investigations are still open and no causes or responsibilities are attributed to any accident.
 
-\section{Data, model and XAI techniques}
+\section{Data and methods}
 
-\textbf{Corpus and labels.} Of 376 PDFs from the European Union Agency for Railways (ERA), 299 reports (2006--2026) have usable text and recommendations. An LLM labelled the recommendations following a written guide, validated by manually annotating 169 recommendations: Cohen's kappa 0.92 (0.76 for C6, the fuzziest category). Temporal split: training 2006--2012, validation 2013--2015 and test 2016+ (49 reports). Every decision was fixed without looking at the test set.
+\textbf{Data.} CIAF reports downloaded from the European Union Agency for Railways (ERA, \url{https://www.era.europa.eu}): of 376 PDFs, 299 reports (2006--2026) have usable text and recommendations; median about 2,500 words. Preprocessing: segmentation into sections (summary, facts, analysis, causes, recommendations), removal of references to the recommendations outside their section, and anonymisation of proper names (Section~\ref{sec:actions}). The 728 recommendations were labelled by an LLM following a written guide, validated by manually annotating 169 recommendations from 69 reports: \textbf{Cohen's kappa 0.92} (0.76 for C6). Angrois (2013) is excluded from training and kept as a case study.
 
-\textbf{Model.} Each report is split into 200-word chunks encoded with a frozen \texttt{multilingual-e5-base}; the report is the mean of its chunks and the head is a logistic regression (2006--2015, with more weight on recent years). A linear head over a mean was chosen because each category score then \textbf{decomposes exactly} into the sum of the chunk contributions: removing a chunk or a section is an exact counterfactual, not an approximation. On the test set the model reaches F1 0.673 and AUC 0.817, against 0.393 and 0.757 for the TF-IDF baseline; fine-tuned BETO reaches 0.635 and an LLM reading the report reaches 0.828, but its justification cannot be verified.
+\textbf{Models and evaluation.} Temporal split: training 2006--2012 (208 reports), validation 2013--2015 (41) and test 2016+ (49). Every decision is fixed with rolling-origin temporal validation without looking at the test set, and test differences come with paired-bootstrap 95\% CIs. \emph{Baseline}: TF-IDF + one-vs-rest logistic regression. \emph{Main model}: each report is split into 200-word chunks encoded with a frozen \texttt{multilingual-e5-base}; the report is the mean of its chunks and the head is a logistic regression with strong regularisation ($C=0.001$) and more weight on recent years. \emph{Comparisons}: fine-tuned BETO and an LLM (Claude) reading the report with the same guide. There is no relevant overfitting: in cross-validation, F1 is 0.75 on training folds versus 0.66 out of sample, and test F1 (0.67) is higher than validation F1.
 
-\textbf{Techniques.} Exact contribution per chunk and per section; Integrated Gradients (IG), SHAP and LIME per word inside a chunk; counterfactuals; similar reports (cosine between report vectors); aggregated IG as a global explanation; and a model trained on summary and facts only, to separate what the type of event contributes from what the investigation contributes. A tabular extension on 30,717 FRA accidents (USA) uses LightGBM, TreeSHAP and DiCE; there SHAP exposed a leak (6 of the top 10 features are only known after the accident).
-
-\textbf{Are the explanations reliable?} They were checked before being used to audit (Table~\ref{tab:sanity}). XAI also fixed the model itself: it uncovered two leaks of the recommendations into the input and showed that the model was \emph{memorising cases}. The global IG of C2 had \emph{25538}, \emph{reina}, \emph{ut470120} and \emph{toro} (trains and stations of specific incidents) among its top words. After anonymising proper names, under an adoption rule fixed in advance, case words in the top 10 fell from 15 to 5 out of 70 and F1 did not get worse (0.659 $\rightarrow$ 0.673).
+\textbf{XAI techniques.} A linear head over a mean was chosen so that each category score decomposes \emph{exactly} into chunk contributions: $\text{logit}_k = b_k + \frac{1}{n}\sum_i W_k\cdot(e_i-\bar e)$. Table~\ref{tab:techniques} lists the techniques and why they fit. A tabular extension on 30,717 FRA accidents (USA) applies LightGBM, TreeSHAP, permutation importance and DiCE.
 
 \begin{table}[h]
 \centering\small
-\caption{Sanity checks of the model's explanations.}
-\label{tab:sanity}
-\begin{tabularx}{\textwidth}{lcX}
+\caption{XAI techniques used, their type and why they are appropriate for this model and data.}
+\label{tab:techniques}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{5.6cm}>{\raggedright\arraybackslash}p{2.3cm}L}
 \toprule
-Check & Result & Reading\\
+Technique & Type & Why\\
 \midrule
-Chunk deletion (area) & 0.265 vs 0.295 random & Contributions point to what supports the prediction\\
-Shuffled labels / random encoder & $\rho=-0.13$ / $\rho$ 0.61 $\rightarrow$ 0.04 & The explanation depends on what was learned\\
-Stability (5 folds $\times$ 3 seeds) & $\rho=0.91$ & Stable chunk rankings\\
-IG vs SHAP per word & $\rho$ 0.25--0.36 & Moderate agreement: words are indicative only\\
+Aggregated IG (15 most influential chunks per category) & Global & Summarises which words the model uses for each category; detects shortcuts and memorisation\\
+Section ablation (facts-only model) & Global & Separates what the type of event contributes from what the analysis contributes\\
+Exact contribution per chunk and per section & Local & Exact for this architecture; gives the passage behind each category, which is what an investigator reads\\
+IG, SHAP and LIME per word inside a chunk & Local & Attribution within the passage; three methods with different assumptions to compare\\
+Counterfactuals (removing chunks or sections) & Local & How much text must be removed to change the decision? Measures robustness\\
+Similar reports (cosine between report vectors) & Local, example-based & Precedents and comparable cases, as an investigator reasons\\
+Deletion, randomisation, stability, agreement & Evaluation & Check that explanations depend on what was learned and are stable\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\section{Case study: Angrois}
+\section{Results}
 
-The CIAF final report has 26,552 words (133 chunks: 2 of summary, 43 of facts and 88 of analysis) and issues 9 recommendations in four categories: \textbf{C2} (mark significant speed reductions with fixed signs and control them with balises), \textbf{C3} (audio recording in the cab), \textbf{C5} (bring the rules on communications while driving into the general regulations) and \textbf{C6} (strengthen the SMS, restore the joint safety committees and, when commissioning new lines, include a specific risk analysis).
-
-\textbf{1. There is no decisive sentence.} The contribution map (Figure~\ref{fig:angrois}) shows that the evidence for C3, C5 and C6 is spread across the whole analysis, while C2 concentrates on the chunks about the entry signals and the ERTMS-to-ASFA transition. No single sentence changes the prediction ($|\Delta p|<0.005$), and removing the 40 chunks that most support each category lowers its probability by only about 0.07. This is useful to an investigator: the recommendation does not hang on a single passage but on the analysis as a whole.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figures/angrois_en.pdf}
-\vspace{-14pt}
-\caption{Angrois. Left: contribution of each chunk to each category (red pushes, blue holds back; scaled per row; issued categories in bold). Right: probability of each issued category when its most supportive chunks are removed.}
-\label{fig:angrois}
-\end{figure}
-
-\textbf{2. The recommendations come from the analysis, not from the facts.} Since the score is an exact sum, it can be split by section (Figure~\ref{fig:sections}, left). The facts barely move the issued categories (between +0.03 and +0.09 in log-odds), while the analysis adds +0.14 to C2, +0.25 to C3, +0.21 to C5 and +0.41 to C6. The facts only push with some strength towards C1 (infrastructure), which was not recommended, and the analysis holds it back. That is what one would expect from an investigation: the account of the accident is not enough to decide what to change; it is the analysis that leads to the recommendations. The analysis also pushes towards C4 (training), which was not issued, and the model leaves it at 0.52: a weak possible gap for an investigator to assess.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figures/angrois_secciones_en.pdf}
-\vspace{-14pt}
-\caption{Angrois. Left: exact contribution of summary and facts and of the analysis to each category (issued categories in bold). Right: probability from the full model, from a model trained on summary and facts only, and from the LLM.}
-\label{fig:sections}
-\end{figure}
-
-\textbf{3. The passage behind C6.} The chunk that most supports C6 describes the governance of the railway undertaking's operational-safety SMS: its four safety committees, their composition and the participation of trade unions. That is exactly the subject of the C6 recommendations (strengthen the SMS, restore the joint committees). It matters that the systemic analysis is in the report: risk management was the most disputed issue later, in court. At word level, however, the methods disagree (Figure~\ref{fig:methods}): IG, SHAP and LIME share only two words in their top 8 (the name marker and ``sindicales'', trade unions), with Spearman between 0.19 and 0.28, and LIME highlights function words such as ``de'' and ``que''. The reliable level for auditing is the chunk, not the word.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figures/metodos_en.pdf}
-\vspace{-14pt}
-\caption{Angrois, C6: the 8 words that weigh most in the chunk that most supports it, according to each method. In bold, words shared by all three.}
-\label{fig:methods}
-\end{figure}
-
-\textbf{4. What the model cannot reach.} The model leaves the four categories close to 0.5 and gets 3 of 7 decisions right (Figure~\ref{fig:sections}, right). The analysis pushes in the right direction, but with the model's strong regularisation it is not enough to cross the threshold. The facts-only model gets 6 of 7 right, but it has a different regularisation, so the comparison does not isolate the effect of the section. The LLM identifies the four real categories with a reasonable justification (signalling of speed changes, ASFA and ERTMS, risk analysis, cab audio), but that justification is generated text, not a verifiable attribution. In the most important case in the archive, the explainable model is the least certain, and the explanation shows why: the evidence exists, but it is spread out and weak chunk by chunk.
-
-\section{Comparison with other reports}
-
-The model retrieves the reports whose text is most similar to Angrois (Table~\ref{tab:similar}). The first one, by a clear margin, is \textbf{O Porriño} (ES-5165, 09/09/2016): another overspeed derailment, three years later, with 4 deaths. It shares all four Angrois categories.
+\subsection{Performance}
 
 \begin{table}[h]
 \centering\small
-\caption{Reports most similar to Angrois according to the model (cosine between centred report vectors). Categories shared with Angrois in bold.}
-\label{tab:similar}
-\begin{tabular}{llccl}
+\caption{Temporal test (49 reports from 2016+), macro F1 and AUC. With this size, the 95\% CI of F1 is about $\pm$0.1.}
+\label{tab:metrics}
+\begin{tabular}{lcc}
 \toprule
-Report & Event & Year & Similarity & Issued categories\\
+Model & Test F1 & Test AUC\\
 \midrule
-ES-5165 & Derailment, O Porriño & 2016 & 0.60 & \textbf{C2 C3} C4 \textbf{C5 C6}\\
-ES-4953 & Signal passed at danger, Río Huerva & 2015 & 0.49 & C4 \textbf{C5 C6}\\
-ES-5038 & Derailment, Ascó & 2016 & 0.46 & C1\\
-ES-4896 & Fire, Álora & 2015 & 0.46 & \textbf{C3}\\
-ES-4753 & Derailment, Barcelona França & 2015 & 0.46 & C1 \textbf{C6}\\
+TF-IDF + LR (baseline) & 0.393 & 0.757\\
+e5 + LR, trained on 2006--2012 & 0.564 & 0.775\\
+\textbf{e5 + LR, 2006--2015, recency, anonymised names (main)} & \textbf{0.673} [0.56, 0.74] & \textbf{0.817}\\
+BETO fine-tuning (2006--2015) & 0.635 & 0.817\\
+LLM reading the report (no training) & 0.828 & 0.946\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Read side by side, the two reports repeat lessons. The O Porriño report again discusses the driver's attention and ASFA indications that were acknowledged without reducing speed, and again recommends what Angrois had already recommended:
-\begin{itemize}
-\item \textbf{Cab audio.} Angrois (2013): ``promote the progressive implementation of an audio recording system in driving cabs''. O Porriño (2016): ``study the possibility of equipping vehicles with cab audio recording (\emph{if they do not have it yet})''.
-\item \textbf{Risk analysis.} Angrois asks for a specific risk analysis when commissioning new lines; O Porriño asks for guidelines so that operators carry out operational risk analyses, and for the affected service's analysis to be revised.
-\end{itemize}
-The ``if they do not have it yet'' suggests that, three years later, the Angrois recommendation had not been applied across the fleet. Nothing more can be claimed: the European database does not record whether recommendations were implemented.
+The main model beats the baseline significantly (+0.28 F1). A three times larger encoder, model combinations and zero-shot do not improve significantly: with about 250 reports, data is the limit. The LLM is clearly better, but its justification is generated text, not a verifiable attribution; it is used as a second opinion. C6 is the weakest category (AUC 0.61).
 
-\section{Does it hold for the rest of the archive?}
+\subsection{Global explanations}
 
-What Angrois shows recurs across the 299 reports, each analysed by a model that never saw it (cross-validation for 2006--2015).
+\textbf{Aggregated IG.} After anonymisation, the top words of each category are technical terms consistent with its definition (Table~\ref{tab:anon}): C2 \emph{señal, vacío, bts, parada, telefónico, consigna} (signal, empty, bts, stop, telephone, instruction); C4 \emph{maquinista, autorización, formación, habilitación} (driver, authorisation, training, licence); C6 \emph{circulación, administrador, gestión, seguridad} (operations, infrastructure manager, management, safety). ``bts'' looks like a shortcut because it appears in only 2 reports, but it is the \emph{Supplementary Telephone Block}, an operating regime and a legitimate cause of procedural recommendations.
 
-\textbf{Human recommendations depend on the analysis.} A model trained on summary and facts only predicts C1, C3 and C7 just as well (AUC 0.95, 0.79 and 0.97), but loses 0.08--0.12 AUC on C2, C4 and C5, and on C6 it falls to 0.50, chance level (Figure~\ref{fig:facts}). A derailment caused by the track or a level-crossing collision leads to predictable recommendations; those on training, procedures and safety management only appear when the investigation analyses them, as in Angrois.
+\textbf{Which recommendations are decided by the facts and which by the analysis?} I trained the same model reading only summary and facts, what is known in the first days (Figure~\ref{fig:facts}). C1, C3 and C7 are predicted just as well (AUC 0.95, 0.79 and 0.97): these recommendations are predictable from the type of event. C2, C4 and C5 lose 0.08--0.12, and C6 falls to 0.50, chance level: recommendations on training, procedures and safety management only appear when the investigation analyses them. Overall, AUC drops by 0.06 (95\% CI $-0.10$ to $-0.01$).
 
 \begin{figure}[H]
 \centering
@@ -138,52 +99,140 @@ What Angrois shows recurs across the 299 reports, each analysed by a model that 
 \label{fig:facts}
 \end{figure}
 
-\textbf{Lessons are repeated.} 12 reports (2009--2017) explicitly reiterate 17 earlier recommendations (``the recommendation of file \ldots\ is reiterated''), and 23 more ``insist on applying existing measures''. For example, ES-5433 (2017) reiterates two 2016 recommendations on the Flix--Reus section of line 210. XAI found this indirectly: before anonymisation, the model used ``Pradell'', a place on that section, as a C6 word, because the three reports where it appears all have an SMS recommendation. What looked like memorisation was a recurring problem.
+\subsection{Local explanations: the Angrois case}
 
-\textbf{Coherence of the archive.} The text supports 285 of the 393 issued categories (73\%). There are 12 strong \emph{possible gaps} (category with $p\ge0.7$ and no recommendation), all level crossings in 2006--2009. An audit layer separate from the model, which reads the ``why not'' from the recommendations section with explicit rules, finds that 8 are justified by the report itself, 3 give no reason and 1 is a possible labelling error. A justified gap is still auditable: in Figueres (ES-485, 2008) nothing is recommended because ``the removal of the level crossing is planned'', and four months later there is another accident at the same level crossing. Only 3 recommendations have weak support in the text ($p<0.3$).
+Angrois (24/07/2013, 80 deaths) is the most serious accident in the archive and the model never saw it during training. Its report has 133 chunks (2 of summary, 43 of facts, 88 of analysis) and issues 9 recommendations in C2 (mark and control speed reductions with balises), C3 (cab audio), C5 (regulate communications while driving) and C6 (strengthen the SMS and carry out a risk analysis when commissioning new lines).
 
-\textbf{The limits, with Urda.} The Urda note from the first 24 hours only describes the facts and states that ``all hypotheses remain open''. The full model leaves all seven categories between 0.32 and 0.55, its starting point, and the waterfall is almost flat: the explanation shows that the decision does not come from the text. The tool audits final reports; it does not anticipate recommendations.
-
-\section{The web tool}
-
-The website (\web) brings this analysis to all 299 reports: a table with alerts and, for each report, a two-sentence audit summary, the status of each category and the interactive explanations (chunk map, waterfall, counterfactuals, words, reason for not recommending, events at the same place and similar reports), so that Angrois and O Porriño can be compared directly (Figure~\ref{fig:web}; the interface is in Spanish). A new report can also be analysed in the browser without sending it to any server.
+\textbf{Chunks and counterfactual.} The evidence for C3, C5 and C6 is spread across the whole analysis, while C2 concentrates on the chunks about the entry signals and the ERTMS-to-ASFA transition (Figure~\ref{fig:angrois}). No single sentence changes the prediction ($|\Delta p|<0.005$), and removing the 40 most supportive chunks lowers each category by only about 0.07: the recommendation does not hang on a single passage.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.6\textwidth]{figures/web_es.png}
+\includegraphics[width=\textwidth]{figures/angrois_en.pdf}
+\vspace{-14pt}
+\caption{Angrois. Left: contribution of each chunk to each category (red pushes, blue holds back; scaled per row; issued categories in bold). Right: probability of each issued category when its most supportive chunks are removed.}
+\label{fig:angrois}
+\end{figure}
+
+\textbf{By section.} Since the sum is exact, it can be split by section (Figure~\ref{fig:sections}). The facts barely move the issued categories (+0.03 to +0.09 in log-odds); the analysis adds +0.14 to C2, +0.25 to C3, +0.21 to C5 and +0.41 to C6. The recommendations come from the analysis, as they should in an investigation. The analysis also pushes C4 (training), which was not issued ($p=0.52$): a weak possible gap for an investigator to assess. Even so, the model leaves the four issued categories close to 0.5 and gets 3 of 7 decisions right; the LLM identifies all four.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/angrois_secciones_en.pdf}
+\vspace{-14pt}
+\caption{Angrois. Left: exact contribution of summary and facts and of the analysis to each category (issued categories in bold). Right: probability from the full model, the facts-only model and the LLM.}
+\label{fig:sections}
+\end{figure}
+
+\textbf{By word.} The chunk that most supports C6 describes the governance of the railway undertaking's operational-safety SMS: its safety committees and trade-union participation, exactly the subject of the C6 recommendations. But within that chunk, IG, SHAP and LIME share only two words in their top 8 (Figure~\ref{fig:methods}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/metodos_en.pdf}
+\vspace{-14pt}
+\caption{Angrois, C6: the 8 words that weigh most in the chunk that most supports it, according to each method. In bold, words shared by all three.}
+\label{fig:methods}
+\end{figure}
+
+\textbf{By example.} The report most similar to Angrois is O Porriño (ES-5165, 2016; similarity 0.60): another overspeed derailment that shares all four categories. Read together, O Porriño repeats two Angrois recommendations: cab audio recording (``\emph{if they do not have it yet}'') and operational risk analysis.
+
+\subsection{Evaluation of the explanations}
+
+\begin{table}[H]
+\centering\small
+\caption{Sanity checks of the main model's explanations.}
+\label{tab:sanity}
+\begin{tabularx}{\textwidth}{lcX}
+\toprule
+Check & Result & Reading\\
+\midrule
+Chunk deletion (area) & 0.265 vs 0.295 random & Removing what the explanation points to lowers the prediction more: it is faithful\\
+Shuffled labels & $\rho=-0.13$; F1 0.24 & The explanation loses its structure: it depends on what was learned\\
+Random encoder (1/4/12 layers) & $\rho$ 0.61 / 0.20 / 0.04 & IG depends on the transformer weights\\
+Stability (5 folds $\times$ 3 seeds) & $\rho=0.91$ (min. 0.86) & Stable chunk rankings\\
+IG vs SHAP vs LIME per word & $\rho$ 0.25--0.36; Angrois 0.19--0.28 & Low agreement: words are indicative only\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Actions and insights}\label{sec:actions}
+
+\subsection{Model improvement driven by the explanations}
+
+\begin{table}[h]
+\centering\small
+\caption{Changes made from the explanations, with before/after metrics.}
+\label{tab:improvements}
+\begin{tabularx}{\textwidth}{LLL}
+\toprule
+What the explanation showed & Action & Before $\rightarrow$ after\\
+\midrule
+Words from the recommendations table in the summary (leak 1) & Fix the segmentation (31 reports) & TF-IDF CV F1 0.670 $\rightarrow$ 0.634\\
+``See Recommendation 64/2024-1'', ``3 recommendations are issued'' (leak 2) & Remove the references & e5 0.59 $\rightarrow$ 0.56; BETO 0.64 $\rightarrow$ 0.62\\
+Categories change over time (C7 56\% $\rightarrow$ 0\%, C6 1\% $\rightarrow$ 62\%) & Retrain on 2006--2015 with recency weights & Test F1 0.564 $\rightarrow$ 0.659\\
+Global IG uses case names (\emph{toro}, \emph{25538}, \emph{tardienta}) & Anonymise proper names & Case words 15 $\rightarrow$ 5 of 70; F1 0.659 $\rightarrow$ 0.673; C6 AUC 0.56 $\rightarrow$ 0.61\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Fixing the leaks \emph{lowers} the metric: the model was memorising the wording of the recommendations. Every figure in this report comes after both fixes. Anonymisation was adopted under a rule fixed in advance (lose no more than 0.02 F1 in validation); the metric barely changes, but the model is right for defensible reasons (Figure~\ref{fig:memo}).
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.44\textwidth}
+\includegraphics[width=\textwidth]{figures/memorizacion_en.pdf}
+\end{minipage}\hfill
+\begin{minipage}{0.54\textwidth}\small
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+Cat. & Original & Anonymised\\
+\midrule
+C2 & vacío, estación, bts, \textbf{25538}, \textbf{reina}, \textbf{ut470120}, \textbf{toro} & señal, vacío, bts, parada, telefónico, consigna\\
+C6 & estación, \textbf{gijón}, puerto, \textbf{tardienta}, bts, \textbf{barcelona} & circulación, administrador, gestión, seguridad\\
+\bottomrule
+\end{tabularx}
+\end{minipage}
 \vspace{-4pt}
-\caption{Audit summary of Figueres (ES-485) on the website: two sentences, the status of each category, the facts-only probability and the main passage.}
+\caption{Left: case words (in 5 training reports or fewer) in the global IG top 10, before and after anonymisation. Right: top words according to global IG; specific case names in bold.}
+\label{fig:memo}\label{tab:anon}
+\end{figure}
+
+\subsection{Domain insights on the archive}
+
+Each of the 299 reports is analysed by a model that never saw it (cross-validation for 2006--2015).
+\begin{itemize}
+\item \textbf{Coherence.} The text supports 285 of the 393 issued categories (73\%). There are 12 strong \emph{possible gaps} ($p\ge0.7$ with no recommendation), all level crossings in 2006--2009, and 3 weakly supported recommendations ($p<0.3$).
+\item \textbf{The ``why not''.} The reason for not recommending is in the recommendations section, which the model cannot read without a leak. A separate audit layer reads it with explicit rules: of the 12 gaps, 8 are justified by the report itself, 3 give no reason and 1 is a possible labelling error. A justified gap is still auditable: in Figueres (ES-485, 2008) nothing is recommended because ``the removal of the level crossing is planned'', and four months later there is another accident at the same level crossing.
+\item \textbf{Lessons are repeated.} 12 reports (2009--2017) explicitly reiterate 17 earlier recommendations. XAI found this indirectly: before anonymisation, C6 relied on ``Pradell'', a place on line 210 that appears in three reports, all with an SMS recommendation; ES-5433 (2017) reiterates two 2016 recommendations on that section. What looked like memorisation was a recurring problem. Angrois and O Porriño are another example.
+\item \textbf{Where to audit.} Recommendations on training, procedures and safety management depend on the analysis (Figure~\ref{fig:facts}): they are the ones most worth reviewing.
+\end{itemize}
+
+\textbf{Recommendations for AITAT.} (1) Use the tool to prioritise the review of the archive: gaps without a reason, weakly supported recommendations, repeated events at the same place. (2) Record and track the implementation of each recommendation, because the European database does not and the reiterations show it is needed. (3) Read the evidence by chunk, not by word. (4) Retrain periodically with more weight on recent reports and keep the anonymisation. (5) Never use it to assign blame.
+
+\textbf{Web tool.} The website (\web) brings this analysis to all 299 reports: a table with alerts and, for each report, a two-sentence audit summary and the interactive explanations (chunk map, waterfall, counterfactuals, words, reason for not recommending and similar reports; Figure~\ref{fig:web}, interface in Spanish). A new report can also be analysed in the browser without sending it to any server.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.58\textwidth]{figures/web_es.png}
+\vspace{-4pt}
+\caption{Audit summary of Figueres (ES-485) on the website: two sentences, the status of each category, the facts-only probability and the main passage. C7 is a justified gap.}
 \label{fig:web}
 \end{figure}
 
-\section{Conclusions}
+\section{Discussion}
 
-\begin{enumerate}
-\item \textbf{In Angrois, the recommendations follow from the analysis.} The exact decomposition places the evidence for the four issued categories in the analysis (+0.14 to +0.41 in log-odds), not in the facts, and the passage behind C6 deals with safety management. The report addressed the systemic issue, not only the driver's conduct.
-\item \textbf{The problem is less what to recommend than whether it is implemented.} The report most similar to Angrois, three years later, repeats cab audio recording ``if they do not have it yet'' and risk analysis, and the archive contains 17 explicitly reiterated recommendations. AITAT should record and track the implementation of each recommendation; the European database does not do so today.
-\item \textbf{Organisational recommendations are the ones most worth auditing.} From the facts alone, C1, C3 and C7 are predicted just as well, but C4, C5 and C6 fall towards chance: they depend on the investigation, as in Angrois.
-\item \textbf{The chunk is the reliable level; the word is not.} The chunk contribution is exact, faithful, stable and passes randomisation. At word level, IG, SHAP and LIME disagree even on the central Angrois passage ($\rho$ 0.19--0.28).
-\item \textbf{XAI improved the model more than architecture did.} Larger encoders and BETO did not help; reading the explanations uncovered two leaks and case memorisation. Domain knowledge was also needed: ``bts'' looked like a shortcut and was the Supplementary Telephone Block; ``Pradell'' looked like memory and was a section with repeated accidents.
-\item \textbf{Coherence is not correctness.} The audit checks that the recommendations rest on the report's analysis, not that the investigation was complete or independent. For Angrois this is disputed: the ERA criticised the independence of the investigation team and the European Commission asked for a new investigation, which the CIAF refused in 2024. The court case ended in 2026, but the victims are still calling for a technical review. The tool cannot settle this, and it must not be used to assign blame.
-\end{enumerate}
-
-\section{Limitations}
+\textbf{Where the explanations can mislead.}
 \begin{itemize}
-\item \textbf{One case and a small test set}: Angrois is a single report, and with 49 test reports F1 differences below about 0.1 are not conclusive.
-\item \textbf{Labels}: assigned by an LLM (kappa 0.92, but 0.76 for C6) and reflecting historical decisions, including those of disputed investigations.
-\item \textbf{Implementation}: there is no data on whether recommendations were applied; the repetition between O Porriño and Angrois suggests it, but does not prove it.
-\item \textbf{Conservative model}: with very long reports it leaves categories close to 0.5; the facts-only model has a different regularisation, so it does not isolate the effect of the section.
-\item \textbf{Anonymisation and English appendix}: the \texttt{NOMBRE} marker still carries weight, and in 13 recent reports the English summary required by Regulation (EU) 2020/572 entered the input.
-\item \textbf{Alerts}: the thresholds (0.3, 0.5, 0.7) are conventional, the alerts have not been verified by investigators and the ``why not'' is read with rules that can fail.
+\item \emph{Words are not reliable.} IG, SHAP and LIME disagree even on the central Angrois passage, LIME highlights function words, and all three rank the \texttt{NOMBRE} marker first: the model no longer knows \emph{which} station it is, but still uses \emph{that} there are station names. The exact, faithful and stable level is the chunk.
+\item \emph{A shortcut can be a finding, and vice versa.} ``bts'' looked like a shortcut and was a technical term; ``Pradell'' looked like memory and was a section with repeated accidents. Without domain knowledge, the same explanation leads to opposite conclusions.
+\item \emph{Global SHAP can fail randomisation.} On the FRA data, SHAP exposed a leak (6 of the top 10 features are only known \emph{after} the accident; the honest model drops from 0.674 to 0.441 F1). But with shuffled labels the global SHAP ranking resembles the real one ($\rho=0.83$): it partly reflects which variables can partition the data.
+\item \emph{An uncertain model can still have evidence.} In Angrois the analysis pushes in the right direction, but with strong regularisation it does not cross 0.5. Without the decomposition, one would read ``the text supports nothing''.
 \end{itemize}
 
-\section{Future work}
-\begin{itemize}
-\item Cross the recommendations with their implementation status (AESF, AITAT) to measure how many are repeated because they were not applied.
-\item Detect repeated recommendations across reports systematically: plain embedding similarity gives many false positives (sentences such as ``no recommendations are issued''), so it would need validation on a manual sample.
-\item Have investigators review a sample of alerts and run a user study with AITAT.
-\item Apply the tool to Adamuz and Urda once their final reports are published.
-\end{itemize}
+\textbf{How AITAT could misread them.} (1) Confusing ``the model relies on this passage'' with ``this caused the accident'': XAI explains the model and, through it, the criteria the CIAF used to recommend, not the causes. (2) Reading a possible gap as an investigators' error: it is a case to review, and 8 of 12 turned out to be justified. (3) Taking coherence for correctness: the audit checks that recommendations rest on the analysis, not that the investigation was complete or independent. For Angrois, the ERA criticised the independence of the investigation team and the European Commission asked for a new investigation, which the CIAF refused in 2024; the court case ended in 2026, but a technical review is still being demanded. (4) Trusting the LLM more because it scores higher: its justification cannot be verified. (5) Applying the tool to texts that are not final reports: with the 24-hour Urda note the model stays at its starting point and the waterfall is flat; it does not anticipate recommendations.
+
+\textbf{Limitations.} Small test set (49 reports; F1 differences below about 0.1 are not conclusive). Labels assigned by an LLM (kappa 0.76 for C6) that reflect historical decisions, including those of disputed investigations. Incomplete anonymisation (acronyms and 3-digit train numbers) and, in 13 recent reports, the English summary required by Regulation (EU) 2020/572 inside the input. Alert thresholds (0.3, 0.5, 0.7) are conventional and the alerts have not been verified by investigators; the ``why not'' is read with rules that can fail. There is no data on whether recommendations were implemented, so repetitions suggest, but do not prove, that they were not.
+
+\textbf{Future work.} Cross the recommendations with their implementation status; have investigators review a sample of alerts and run a user study with AITAT; classify the reasons for not recommending with an LLM validated on a manual sample; detect repeated recommendations systematically (plain embedding similarity gives many false positives); and apply the tool to Adamuz and Urda once their final reports are published.
 
 \vspace{-0.1cm}
 {\small
@@ -194,7 +243,6 @@ Ribeiro, Singh and Guestrin (2016), \emph{``Why Should I Trust You?''}, KDD.
 Adebayo et al. (2018), \emph{Sanity Checks for Saliency Maps}, NeurIPS.
 Mothilal, Sharma and Tan (2020), \emph{DiCE}, FAT*.
 Wang et al. (2024), \emph{Multilingual E5 Text Embeddings}, arXiv:2402.05672.
-CIAF (2014), final report on the Santiago de Compostela accident of 24/07/2013, and CIAF (2017), final report on the O Porriño derailment of 09/09/2016.
 Data: CIAF/ERA (\url{https://www.era.europa.eu}) and FRA Form 54 (\url{https://data.transportation.gov}).
 Code, tests and reproduction instructions are in the repository. Generative AI tools were used during development.\par}
 
