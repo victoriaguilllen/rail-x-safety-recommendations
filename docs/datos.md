@@ -100,7 +100,7 @@ Ficheros especiales:
 ## 4. FRA Form 54: hallazgos
 
 - 225.558 registros, de 1975 a agosto de 2026, 168 columnas documentadas en el diccionario.
-- **El enlace al diccionario de la especificación original daba 404**; corregido en `rail-x-proyecto.md` y en `download_fra.py`.
+- **El enlace al diccionario de la especificación original daba 404**; corregido en `download_fra.py`.
 - Familias de causa (primera letra de `Accident Cause Code`): H 80.322 · T 71.430 · M 39.758 · E 31.460 · **S 2.584 (1,1 %)**. La señalización es muy minoritaria: habrá que fusionarla o tratar el desbalanceo.
 - **Narrativa**: solo existe desde **1982**; de 1975 a 1981 el campo contiene `NoneNone...`.
 - **Fuga de información en la narrativa**: suele enunciar la causa. Ejemplo: código `T222 Worn rail`, narrativa *"...DERAILED THE 7 REAR CARS ACCOUNT OF WORN RAIL"*. En el 56 % de los accidentes de familia T, la narrativa contiene RAIL, TRACK, GAUGE o SWITCH. Implicación para el puente (6.3): el modelo de texto "lee" la respuesta. Hay que enmascarar términos de causa y documentarlo como fuga detectada.
