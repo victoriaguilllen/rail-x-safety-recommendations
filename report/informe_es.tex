@@ -54,8 +54,8 @@ Para entrenar el modelo hace falta, para cada informe, su texto y las categoría
   \item Limpieza de las referencias a las recomendaciones que aparecen fuera de su sección (p.~ej., ``ver Recomendación\ldots''), que también delatarían la respuesta.
   \item Anonimización de nombres propios (estaciones, empresas) e identificadores (números de tren), sustituidos por \texttt{NOMBRE} y \texttt{NUM}. Se añadió a raíz de lo que mostraron las explicaciones: el modelo estaba memorizando casos concretos (sección~\ref{sec:acciones}).
   \end{enumerate}
-\item \textbf{Etiquetado.} Clasificar a mano 728 recomendaciones no era viable, así que cada recomendación recibe una categoría principal y, si procede, una secundaria entre C1--C7, asignadas por un LLM que sigue una guía de etiquetado escrita. Un informe tiene la categoría Ck si alguna de sus recomendaciones la tiene como principal o secundaria.
-\item \textbf{Validación del etiquetado.} Para comprobar que el LLM etiqueta como lo haría una persona, se anotaron a mano 169 recomendaciones de 69 informes: kappa de Cohen 0,92 (1 es acuerdo total y 0, el que daría el azar). La categoría más difícil es C6 (kappa 0,76), la más abstracta.
+\item \textbf{Etiquetado.} Para no clasificar a mano las 728 recomendaciones, cada una recibe una categoría principal y, si procede, una secundaria entre C1--C7, asignadas por un LLM que sigue una guía de etiquetado escrita. Un informe tiene la categoría Ck si alguna de sus recomendaciones la tiene como principal o secundaria.
+\item \textbf{Validación del etiquetado.} Para comprobar que el LLM etiqueta como lo haría una persona, se anotaron a mano 169 recomendaciones de 69 informes. En la categoría principal de cada recomendación, el kappa de Cohen es 0,92 (1 es acuerdo total y 0, el que daría el azar). Por informe, la categoría más difícil es C6 (kappa 0,76), la más abstracta.
 \item \textbf{Caso de estudio reservado.} Angrois (2013), el accidente más grave del archivo, se excluye del entrenamiento para poder explicarlo después como un informe que el modelo nunca vio.
 \end{itemize}
 
@@ -73,7 +73,7 @@ La elección del modelo parte de dos restricciones: hay pocos datos (unos 300 in
 \item \textbf{Modelo principal}, en tres pasos, cada uno con su motivo:
   \begin{enumerate}
   \item Cada informe se divide en fragmentos de 200 palabras, porque un informe completo no cabe en un encoder de texto (512 tokens como máximo).
-  \item Cada fragmento se codifica con \texttt{multilingual-e5-base} congelado: un modelo preentrenado que convierte un texto en un vector que recoge su significado. Se deja congelado porque ajustarlo con 208 informes sobreajustaría.
+  \item Cada fragmento se codifica con \texttt{multilingual-e5-base} congelado: un modelo preentrenado que convierte un texto en un vector que recoge su significado. Se deja congelado porque con 208 informes hay muy poco con qué ajustarlo; de hecho, ajustar un transformer completo (BETO, abajo) no mejora.
   \item El vector del informe es la media de los de sus fragmentos y, encima, una regresión logística por categoría con regularización fuerte ($C=0{,}001$, de nuevo por los pocos datos) y más peso a los informes recientes, porque las categorías cambian con los años.
   \end{enumerate}
 \item \textbf{Comparaciones}, para situar al modelo principal:
@@ -141,13 +141,13 @@ LLM leyendo el informe (sin entrenamiento) & 0,828 & 0,946\\
 \end{tabular}
 \end{table}
 
-El modelo principal supera al baseline de forma significativa (+0,28 de F1). Un encoder tres veces mayor, combinaciones de modelos y zero-shot no mejoran de forma significativa: con unos 250 informes, el límite son los datos. El LLM es claramente mejor, pero su justificación es texto generado, que puede sonar convincente sin reflejar lo que de verdad ha pesado: no es una atribución verificable. Por eso no es el modelo principal y se usa como segunda opinión. C6 es la categoría más débil (AUC 0,61).
+El modelo principal supera al baseline de forma significativa (+0,28 de F1). Un encoder más grande (e5-large), combinaciones de modelos y zero-shot no mejoran de forma significativa: con unos 250 informes, el límite son los datos. El LLM es claramente mejor, pero su justificación es texto generado, que puede sonar convincente sin reflejar lo que de verdad ha pesado: no es una atribución verificable. Por eso no es el modelo principal y se usa como segunda opinión. C6 es la categoría más débil (AUC 0,61).
 
 \subsection{Explicaciones globales}
 
 Lo primero es comprobar qué ha aprendido el modelo en conjunto, porque un modelo que acierta por atajos no sirve para auditar.
 
-\textbf{IG agregado.} Integrated Gradients (IG) atribuye la predicción a cada palabra comparando el texto con una referencia vacía; se eligió porque atraviesa el transformer hasta la palabra y las atribuciones suman exactamente el cambio de predicción. Se aplica a los 15 fragmentos más influyentes de cada categoría y se agrega por palabra. Antes de anonimizar, esta técnica mostró que el modelo se apoyaba en nombres de estaciones y trenes (sección~\ref{sec:acciones}). Tras anonimizar, las palabras principales de cada categoría son términos técnicos coherentes con su definición (Tabla~\ref{tab:anon}): C2 señal, vacío, bts, parada, telefónico, consigna; C4 maquinista, autorización, formación, habilitación; C6 circulación, administrador, gestión, seguridad. ``bts'' parece un atajo porque solo sale en 2 informes, pero es el Bloqueo Telefónico Supletorio, un régimen de circulación y causa legítima de recomendaciones de procedimiento.
+\textbf{IG agregado.} Integrated Gradients (IG) atribuye la predicción a cada palabra comparando el texto con una referencia vacía; se eligió porque atraviesa el transformer hasta la palabra y las atribuciones suman, salvo un error numérico pequeño, el cambio de predicción respecto a esa referencia. Se aplica a los 15 fragmentos más influyentes de cada categoría y se agrega por palabra. Antes de anonimizar, esta técnica mostró que el modelo se apoyaba en nombres de estaciones y trenes (sección~\ref{sec:acciones}). Tras anonimizar, las palabras principales de cada categoría son términos técnicos coherentes con su definición (Tabla~\ref{tab:anon}): C2 señal, vacío, bts, parada, telefónico, consigna; C4 maquinista, autorización, formación, habilitación; C6 circulación, administrador, gestión, seguridad. ``bts'' parece un atajo porque solo sale en 2 informes, pero es el Bloqueo Telefónico Supletorio, un régimen de circulación y causa legítima de recomendaciones de procedimiento.
 
 \textbf{¿Qué recomendaciones se deciden con los hechos y cuáles con el análisis?} A la AITAT le importa saber qué recomendaciones son previsibles con lo que se sabe en los primeros días y cuáles dependen de que la investigación profundice. Para medirlo, entrené el mismo modelo leyendo solo resumen y hechos (Figura~\ref{fig:hechos}). C1, C3 y C7 se predicen igual (AUC 0,95, 0,79 y 0,97): son recomendaciones previsibles por el tipo de suceso. C2, C4 y C5 pierden entre 0,08 y 0,12, y C6 cae a 0,50, el azar: las recomendaciones de formación, procedimientos y gestión de la seguridad solo aparecen si la investigación las analiza. En conjunto, el AUC baja 0,06 (IC95 $-0{,}10$ a $-0{,}01$). Esto indica dónde merece la pena auditar: en las categorías que dependen del análisis.
 
@@ -197,7 +197,7 @@ Las explicaciones globales dicen qué ha aprendido el modelo; un investigador, e
 
 \subsection{Evaluación de las explicaciones}
 
-Una explicación puede ser convincente y falsa. Los sanity checks de la Tabla~\ref{tab:sanity} comprueban tres cosas: que es fiel (quitar lo que señala baja la predicción más que quitar al azar), que depende de lo aprendido (si se destruye el modelo, la explicación debe cambiar; Adebayo et al., 2018) y que es estable (no cambia al reentrenar con otros datos o semillas). El nivel de fragmento los supera todos; el de palabra no, y así se presenta en la herramienta.
+Una explicación puede ser convincente y falsa. Los sanity checks de la Tabla~\ref{tab:sanity} comprueban tres cosas: que es fiel (quitar lo que señala baja la predicción más que quitar al azar), que depende de lo aprendido (si se destruye el modelo, la explicación debe cambiar; Adebayo et al., 2018) y que es estable (no cambia al reentrenar con otros datos o semillas). El nivel de fragmento es fiel, depende de lo aprendido y es estable. El de palabra también depende de los pesos del modelo, pero los tres métodos apenas coinciden entre sí, así que se presenta como orientativo.
 
 \begin{table}[H]
 \centering\small
@@ -266,7 +266,7 @@ Con el modelo corregido, se puede usar para lo que se construyó: auditar el arc
 \begin{itemize}
 \item \textbf{Coherencia.} El texto respalda 285 de las 393 categorías emitidas (73\,\%). Hay 12 posibles huecos fuertes ($p\ge0{,}7$ sin recomendación), todos de pasos a nivel en 2006--2009, y 3 recomendaciones con poco respaldo ($p<0{,}3$).
 \item \textbf{El ``porqué no''.} El motivo para no recomendar está en la sección de recomendaciones, que el modelo no puede leer sin fuga. Una capa de auditoría separada la lee con reglas explícitas: de los 12 huecos, 8 los justifica el propio informe, 3 no dan motivo y 1 es un posible error de etiqueta. Un hueco justificado sigue siendo auditable: en Figueres (ES-485, 2008) no se recomienda nada porque ``está prevista la supresión del paso a nivel'', y cuatro meses después hay otro accidente en el mismo paso a nivel.
-\item \textbf{Las lecciones se repiten.} 12 informes (2009--2017) reiteran explícitamente 17 recomendaciones anteriores. La XAI lo encontró de forma indirecta: antes de anonimizar, C6 se apoyaba en ``Pradell'', un lugar de la línea 210 que aparece en tres informes, todos con recomendación de SGS; ES-5433 (2017) reitera dos recomendaciones de 2016 sobre ese tramo. Lo que parecía memorización era un problema recurrente. Angrois y O Porriño son otro ejemplo.
+\item \textbf{Las lecciones se repiten.} 12 informes (2009--2017) contienen 17 reiteraciones explícitas de recomendaciones anteriores. La XAI lo encontró de forma indirecta: antes de anonimizar, C6 se apoyaba en ``Pradell'', un lugar de la línea 210 que aparece en tres informes, todos con recomendación de SGS; ES-5433 (2017) reitera dos recomendaciones de 2016 sobre ese tramo. Lo que parecía memorización era un problema recurrente. Angrois y O Porriño son otro ejemplo.
 \item \textbf{Dónde auditar.} Las recomendaciones de formación, procedimientos y gestión de la seguridad dependen del análisis (Figura~\ref{fig:hechos}): son las que más merece la pena revisar.
 \end{itemize}
 

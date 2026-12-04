@@ -54,8 +54,8 @@ Training the model requires, for each report, its text and the recommendation ca
   \item Removal of references to the recommendations that appear outside their section (e.g., ``see Recommendation\ldots''), which would also give the answer away.
   \item Anonymisation of proper names (stations, companies) and identifiers (train numbers), replaced by \texttt{NOMBRE} and \texttt{NUM}. It was added because of what the explanations showed: the model was memorising specific cases (Section~\ref{sec:actions}).
   \end{enumerate}
-\item \textbf{Labelling.} Classifying 728 recommendations by hand was not feasible, so each recommendation receives a main category and, where relevant, a secondary one among C1--C7, assigned by an LLM following a written labelling guide. A report has category Ck if any of its recommendations has it as main or secondary.
-\item \textbf{Label validation.} To check that the LLM labels as a person would, 169 recommendations from 69 reports were annotated by hand: Cohen's kappa 0.92 (1 is full agreement and 0 is chance agreement). The hardest category is C6 (kappa 0.76), the most abstract one.
+\item \textbf{Labelling.} To avoid classifying the 728 recommendations by hand, each one receives a main category and, where relevant, a secondary one among C1--C7, assigned by an LLM following a written labelling guide. A report has category Ck if any of its recommendations has it as main or secondary.
+\item \textbf{Label validation.} To check that the LLM labels as a person would, 169 recommendations from 69 reports were annotated by hand. For the main category of each recommendation, Cohen's kappa is 0.92 (1 is full agreement and 0 is chance agreement). At report level, the hardest category is C6 (kappa 0.76), the most abstract one.
 \item \textbf{Held-out case study.} Angrois (2013), the most serious accident in the archive, is excluded from training so that it can later be explained as a report the model never saw.
 \end{itemize}
 
@@ -73,7 +73,7 @@ The choice of model starts from two constraints: there is little data (about 300
 \item \textbf{Main model}, in three steps, each with its reason:
   \begin{enumerate}
   \item Each report is split into chunks of 200 words, because a full report does not fit in a text encoder (512 tokens at most).
-  \item Each chunk is encoded with a frozen \texttt{multilingual-e5-base}: a pretrained model that turns a text into a vector capturing its meaning. It is kept frozen because fine-tuning it on 208 reports would overfit.
+  \item Each chunk is encoded with a frozen \texttt{multilingual-e5-base}: a pretrained model that turns a text into a vector capturing its meaning. It is kept frozen because 208 reports give very little to tune it with; indeed, tuning a full transformer (BETO, below) does not help.
   \item The report vector is the mean of its chunk vectors and, on top, one logistic regression per category with strong regularisation ($C=0.001$, again because of the small data) and more weight on recent reports, because the categories change over the years.
   \end{enumerate}
 \item \textbf{Comparisons}, to place the main model:
@@ -141,13 +141,13 @@ LLM reading the report (no training) & 0.828 & 0.946\\
 \end{tabular}
 \end{table}
 
-The main model beats the baseline significantly (+0.28 F1). A three times larger encoder, model combinations and zero-shot do not improve significantly: with about 250 reports, data is the limit. The LLM is clearly better, but its justification is generated text, which can sound convincing without reflecting what actually weighed: it is not a verifiable attribution. That is why it is not the main model and is used as a second opinion. C6 is the weakest category (AUC 0.61).
+The main model beats the baseline significantly (+0.28 F1). A larger encoder (e5-large), model combinations and zero-shot do not improve significantly: with about 250 reports, data is the limit. The LLM is clearly better, but its justification is generated text, which can sound convincing without reflecting what actually weighed: it is not a verifiable attribution. That is why it is not the main model and is used as a second opinion. C6 is the weakest category (AUC 0.61).
 
 \subsection{Global explanations}
 
 The first step is to check what the model has learned overall, because a model that is right through shortcuts is useless for auditing.
 
-\textbf{Aggregated IG.} Integrated Gradients (IG) attributes the prediction to each word by comparing the text with an empty reference; it was chosen because it goes through the transformer down to the word and the attributions add up exactly to the change in prediction. It is applied to the 15 most influential chunks of each category and aggregated per word. Before anonymisation, this technique showed that the model relied on station and train names (Section~\ref{sec:actions}). After anonymisation, the top words of each category are technical terms consistent with its definition (Table~\ref{tab:anon}): C2 señal, vacío, bts, parada, telefónico, consigna (signal, empty, bts, stop, telephone, instruction); C4 maquinista, autorización, formación, habilitación (driver, authorisation, training, licence); C6 circulación, administrador, gestión, seguridad (operations, infrastructure manager, management, safety). ``bts'' looks like a shortcut because it appears in only 2 reports, but it is the Supplementary Telephone Block (Bloqueo Telefónico Supletorio), an operating regime and a legitimate cause of procedural recommendations.
+\textbf{Aggregated IG.} Integrated Gradients (IG) attributes the prediction to each word by comparing the text with an empty reference; it was chosen because it goes through the transformer down to the word and the attributions add up, up to a small numerical error, to the change in prediction relative to that reference. It is applied to the 15 most influential chunks of each category and aggregated per word. Before anonymisation, this technique showed that the model relied on station and train names (Section~\ref{sec:actions}). After anonymisation, the top words of each category are technical terms consistent with its definition (Table~\ref{tab:anon}): C2 señal, vacío, bts, parada, telefónico, consigna (signal, empty, bts, stop, telephone, instruction); C4 maquinista, autorización, formación, habilitación (driver, authorisation, training, licence); C6 circulación, administrador, gestión, seguridad (operations, infrastructure manager, management, safety). ``bts'' looks like a shortcut because it appears in only 2 reports, but it is the Supplementary Telephone Block (Bloqueo Telefónico Supletorio), an operating regime and a legitimate cause of procedural recommendations.
 
 \textbf{Which recommendations are decided by the facts and which by the analysis?} AITAT cares about which recommendations are predictable from what is known in the first days and which depend on the investigation going deeper. To measure it, I trained the same model reading only summary and facts (Figure~\ref{fig:facts}). C1, C3 and C7 are predicted just as well (AUC 0.95, 0.79 and 0.97): these recommendations are predictable from the type of event. C2, C4 and C5 lose 0.08--0.12, and C6 falls to 0.50, chance level: recommendations on training, procedures and safety management only appear when the investigation analyses them. Overall, AUC drops by 0.06 (95\% CI $-0.10$ to $-0.01$). This shows where auditing is worthwhile: in the categories that depend on the analysis.
 
@@ -197,7 +197,7 @@ Global explanations say what the model has learned; an investigator, by contrast
 
 \subsection{Evaluation of the explanations}
 
-An explanation can be convincing and false. The sanity checks in Table~\ref{tab:sanity} test three things: that it is faithful (removing what it points to lowers the prediction more than removing at random), that it depends on what was learned (if the model is destroyed, the explanation must change; Adebayo et al., 2018) and that it is stable (it does not change when retraining with other data or seeds). The chunk level passes them all; the word level does not, and that is how it is presented in the tool.
+An explanation can be convincing and false. The sanity checks in Table~\ref{tab:sanity} test three things: that it is faithful (removing what it points to lowers the prediction more than removing at random), that it depends on what was learned (if the model is destroyed, the explanation must change; Adebayo et al., 2018) and that it is stable (it does not change when retraining with other data or seeds). The chunk level is faithful, depends on what was learned and is stable. The word level also depends on the model weights, but the three methods barely agree with each other, so it is presented as indicative.
 
 \begin{table}[H]
 \centering\small
@@ -266,7 +266,7 @@ With the model fixed, it can be used for what it was built for: auditing the arc
 \begin{itemize}
 \item \textbf{Coherence.} The text supports 285 of the 393 issued categories (73\%). There are 12 strong possible gaps ($p\ge0.7$ with no recommendation), all level crossings in 2006--2009, and 3 weakly supported recommendations ($p<0.3$).
 \item \textbf{The ``why not''.} The reason for not recommending is in the recommendations section, which the model cannot read without a leak. A separate audit layer reads it with explicit rules: of the 12 gaps, 8 are justified by the report itself, 3 give no reason and 1 is a possible labelling error. A justified gap is still auditable: in Figueres (ES-485, 2008) nothing is recommended because ``the removal of the level crossing is planned'', and four months later there is another accident at the same level crossing.
-\item \textbf{Lessons are repeated.} 12 reports (2009--2017) explicitly reiterate 17 earlier recommendations. XAI found this indirectly: before anonymisation, C6 relied on ``Pradell'', a place on line 210 that appears in three reports, all with an SMS recommendation; ES-5433 (2017) reiterates two 2016 recommendations on that section. What looked like memorisation was a recurring problem. Angrois and O Porriño are another example.
+\item \textbf{Lessons are repeated.} 12 reports (2009--2017) contain 17 explicit reiterations of earlier recommendations. XAI found this indirectly: before anonymisation, C6 relied on ``Pradell'', a place on line 210 that appears in three reports, all with an SMS recommendation; ES-5433 (2017) reiterates two 2016 recommendations on that section. What looked like memorisation was a recurring problem. Angrois and O Porriño are another example.
 \item \textbf{Where to audit.} Recommendations on training, procedures and safety management depend on the analysis (Figure~\ref{fig:facts}): they are the ones most worth reviewing.
 \end{itemize}
 
