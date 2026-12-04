@@ -37,11 +37,53 @@
 
 \section{Datos y métodos}
 
-\textbf{Datos.} Informes de la CIAF descargados de la Agencia Ferroviaria de la Unión Europea (ERA, \url{https://www.era.europa.eu}): de 376 PDFs, 299 informes (2006--2026) tienen texto y recomendaciones; mediana de unas 2.500 palabras. Preprocesado: segmentación en secciones (resumen, hechos, análisis, causas, recomendaciones), limpieza de las referencias a las recomendaciones fuera de su sección y anonimización de nombres propios (sección~\ref{sec:acciones}). Las 728 recomendaciones se etiquetaron con un LLM siguiendo una guía escrita, validada con anotación manual de 169 recomendaciones de 69 informes: \textbf{kappa de Cohen 0,92} (0,76 en C6). Angrois (2013) se excluye del entrenamiento y se reserva como caso de estudio.
+\subsection*{Datos}
+\begin{itemize}
+\item \textbf{Fuente.} Informes de la CIAF descargados de la Agencia Ferroviaria de la Unión Europea (ERA, \url{https://www.era.europa.eu}).
+\item \textbf{Tamaño.} De 376 PDFs, \textbf{299 informes (2006--2026)} tienen texto extraíble y recomendaciones; mediana de unas 2.500 palabras por informe. En total, \textbf{728 recomendaciones}.
+\item \textbf{Preprocesado}, en tres pasos:
+  \begin{enumerate}
+  \item \emph{Segmentación} en secciones: resumen, hechos, análisis, causas y recomendaciones. La sección de recomendaciones se aparta y nunca entra al modelo.
+  \item \emph{Limpieza} de las referencias a las recomendaciones que aparecen fuera de su sección (p.~ej., ``ver Recomendación\ldots''), que delatarían la etiqueta.
+  \item \emph{Anonimización} de nombres propios (estaciones, empresas) e identificadores (números de tren), sustituidos por \texttt{NOMBRE} y \texttt{NUM}, para que el modelo no memorice casos concretos (sección~\ref{sec:acciones}).
+  \end{enumerate}
+\item \textbf{Etiquetado.} Cada recomendación recibe una categoría principal y, si procede, una secundaria entre C1--C7, asignadas por un LLM que sigue una guía de etiquetado escrita. Un informe tiene la categoría Ck si alguna de sus recomendaciones la tiene como principal o secundaria.
+\item \textbf{Validación del etiquetado.} Anotación manual de 169 recomendaciones de 69 informes: \textbf{kappa de Cohen 0,92} en conjunto. La categoría más difícil es C6 (SGS, kappa 0,76), la más abstracta.
+\item \textbf{Caso de estudio reservado.} Angrois (2013) se excluye del entrenamiento y se usa solo para las explicaciones locales.
+\end{itemize}
 
-\textbf{Modelos y evaluación.} Split temporal: entrenamiento 2006--2012 (208 informes), validación 2013--2015 (41) y test 2016+ (49). Toda decisión se fija con validación temporal de origen móvil sin mirar el test, y las diferencias en test llevan IC95 por bootstrap pareado. \emph{Baseline}: TF-IDF + regresión logística one-vs-rest. \emph{Modelo principal}: cada informe se divide en fragmentos de 200 palabras codificados con \texttt{multilingual-e5-base} congelado; el informe es la media de los fragmentos y la cabeza, una regresión logística con regularización fuerte ($C=0{,}001$) y más peso a lo reciente. \emph{Comparaciones}: fine-tuning de BETO y un LLM (Claude) que lee el informe con la misma guía. No hay sobreajuste relevante: en validación cruzada, F1 0,75 en entrenamiento frente a 0,66 fuera de muestra, y el F1 de test (0,67) es mayor que el de validación.
+\subsection*{Modelos y evaluación}
+\begin{itemize}
+\item \textbf{Split temporal}, para simular el uso real (predecir informes futuros con el archivo pasado):
+  \begin{itemize}
+  \item Entrenamiento: 2006--2012 (208 informes).
+  \item Validación: 2013--2015 (41 informes).
+  \item Test: 2016 en adelante (49 informes).
+  \end{itemize}
+\item \textbf{Protocolo.} Toda decisión (modelo, hiperparámetros, preprocesado) se fija con validación temporal de origen móvil, sin mirar el test. Las diferencias en test se dan con IC95 por bootstrap pareado.
+\item \textbf{Baseline.} TF-IDF + regresión logística one-vs-rest: sencillo, rápido e interpretable por palabras.
+\item \textbf{Modelo principal}, en tres pasos:
+  \begin{enumerate}
+  \item Cada informe se divide en \emph{fragmentos} de 200 palabras.
+  \item Cada fragmento se codifica con \texttt{multilingual-e5-base} \emph{congelado} (sin fine-tuning, adecuado con solo 208 informes de entrenamiento).
+  \item El vector del informe es la \emph{media} de los fragmentos; encima, una regresión logística por categoría con regularización fuerte ($C=0{,}001$) y más peso a los informes recientes.
+  \end{enumerate}
+\item \textbf{Comparaciones.}
+  \begin{itemize}
+  \item Fine-tuning de BETO (BERT en español), un modelo más flexible pero menos transparente.
+  \item Un LLM (Claude) que lee el informe con la misma guía de etiquetado, como referencia sin entrenamiento.
+  \end{itemize}
+\item \textbf{Sobreajuste.} No es relevante: en validación cruzada, F1 0,75 en entrenamiento frente a 0,66 fuera de muestra, y el F1 de test (0,67) es incluso mayor que el de validación.
+\end{itemize}
 
-\textbf{Técnicas de XAI.} Se eligió una cabeza lineal sobre una media para que la puntuación de cada categoría se descomponga \emph{exactamente} en contribuciones de fragmentos: $\text{logit}_k = b_k + \frac{1}{n}\sum_i W_k\cdot(e_i-\bar e)$. La Tabla~\ref{tab:tecnicas} resume las técnicas y por qué son apropiadas. Una extensión tabular sobre 30.717 accidentes de la FRA (EE.~UU.) aplica LightGBM, TreeSHAP, permutation importance y DiCE.
+\subsection*{Técnicas de XAI}
+\begin{itemize}
+\item \textbf{Explicable por diseño.} Se eligió una cabeza lineal sobre una media para que la puntuación de cada categoría se descomponga \emph{exactamente} en contribuciones de fragmentos:
+\[\text{logit}_k = b_k + \frac{1}{n}\sum_i W_k\cdot(e_i-\bar e).\]
+Cada término de la suma es lo que aporta el fragmento $i$ a la categoría $k$: no es una aproximación, sino la propia cuenta del modelo.
+\item \textbf{Técnicas post-hoc} complementarias, globales, locales y de evaluación de las explicaciones: la Tabla~\ref{tab:tecnicas} resume cada una y por qué es apropiada.
+\item \textbf{Extensión tabular.} Sobre 30.717 accidentes de la FRA (EE.~UU.) se aplican LightGBM, TreeSHAP, permutation importance y DiCE.
+\end{itemize}
 
 \begin{table}[h]
 \centering\small
