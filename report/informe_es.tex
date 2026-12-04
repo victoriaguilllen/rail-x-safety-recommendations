@@ -31,24 +31,24 @@
 
 \section{Introducción}
 
-\textbf{Problema.} Tras cada accidente ferroviario, la Comisión de Investigación de Accidentes Ferroviarios (CIAF) publica un informe con hechos, análisis, causas y recomendaciones de seguridad. Las recomendaciones son \textbf{decisiones humanas}: los investigadores eligen qué hay que cambiar. La tarea es una clasificación multietiqueta de texto: la \emph{entrada} son los hechos, el análisis y las causas de un informe (nunca sus recomendaciones); la \emph{salida}, qué \textbf{categorías de recomendación} se emitieron: C1 infraestructura, C2 señalización, C3 material rodante, C4 formación, C5 procedimientos, C6 sistema de gestión de la seguridad (SGS) y C7 pasos a nivel.
+\textbf{Problema.} Tras cada accidente ferroviario, la Comisión de Investigación de Accidentes Ferroviarios (CIAF) publica un informe con hechos, análisis, causas y recomendaciones de seguridad. Las recomendaciones son decisiones humanas: los investigadores eligen qué hay que cambiar. La tarea es una clasificación multietiqueta de texto: la entrada son los hechos, el análisis y las causas de un informe (nunca sus recomendaciones); la salida, qué categorías de recomendación se emitieron: C1 infraestructura, C2 señalización, C3 material rodante, C4 formación, C5 procedimientos, C6 sistema de gestión de la seguridad (SGS) y C7 pasos a nivel.
 
-\textbf{Motivación y stakeholder.} El objetivo no es recomendar, sino \textbf{auditar} el archivo: ¿se siguen las recomendaciones del análisis de cada informe? ¿Qué temas se analizaron y no se recomendaron? ¿Qué lecciones se repiten? El interlocutor es la \textbf{AITAT}, la autoridad creada por la Ley 2/2024, que sustituye a la CIAF desde 2026 y hereda su archivo. Aquí la explicabilidad no es un añadido: una predicción sin el pasaje que la justifica no le sirve a un investigador, y solo la explicación permite distinguir si el modelo se apoya en hallazgos técnicos o en atajos (nombres de casos, fugas de la etiqueta). Los accidentes de Adamuz y Urda (2026) motivan el proyecto; sus investigaciones siguen abiertas y no se atribuyen causas ni responsabilidades a ningún accidente.
+\textbf{Motivación y stakeholder.} El objetivo no es recomendar, sino auditar el archivo: ¿se siguen las recomendaciones del análisis de cada informe? ¿Qué temas se analizaron y no se recomendaron? ¿Qué lecciones se repiten? El interlocutor es la AITAT, la autoridad creada por la Ley 2/2024, que sustituye a la CIAF desde 2026 y hereda su archivo. Aquí la explicabilidad no es un añadido: una predicción sin el pasaje que la justifica no le sirve a un investigador, y solo la explicación permite distinguir si el modelo se apoya en hallazgos técnicos o en atajos (nombres de casos, fugas de la etiqueta). Los accidentes de Adamuz y Urda (2026) motivan el proyecto; sus investigaciones siguen abiertas y no se atribuyen causas ni responsabilidades a ningún accidente.
 
 \section{Datos y métodos}
 
 \subsection*{Datos}
 \begin{itemize}
 \item \textbf{Fuente.} Informes de la CIAF descargados de la Agencia Ferroviaria de la Unión Europea (ERA, \url{https://www.era.europa.eu}).
-\item \textbf{Tamaño.} De 376 PDFs, \textbf{299 informes (2006--2026)} tienen texto extraíble y recomendaciones; mediana de unas 2.500 palabras por informe. En total, \textbf{728 recomendaciones}.
+\item \textbf{Tamaño.} De 376 PDFs, 299 informes (2006--2026) tienen texto extraíble y recomendaciones; mediana de unas 2.500 palabras por informe. En total, 728 recomendaciones.
 \item \textbf{Preprocesado}, en tres pasos:
   \begin{enumerate}
-  \item \emph{Segmentación} en secciones: resumen, hechos, análisis, causas y recomendaciones. La sección de recomendaciones se aparta y nunca entra al modelo.
-  \item \emph{Limpieza} de las referencias a las recomendaciones que aparecen fuera de su sección (p.~ej., ``ver Recomendación\ldots''), que delatarían la etiqueta.
-  \item \emph{Anonimización} de nombres propios (estaciones, empresas) e identificadores (números de tren), sustituidos por \texttt{NOMBRE} y \texttt{NUM}, para que el modelo no memorice casos concretos (sección~\ref{sec:acciones}).
+  \item Segmentación en secciones: resumen, hechos, análisis, causas y recomendaciones. La sección de recomendaciones se aparta y nunca entra al modelo.
+  \item Limpieza de las referencias a las recomendaciones que aparecen fuera de su sección (p.~ej., ``ver Recomendación\ldots''), que delatarían la etiqueta.
+  \item Anonimización de nombres propios (estaciones, empresas) e identificadores (números de tren), sustituidos por \texttt{NOMBRE} y \texttt{NUM}, para que el modelo no memorice casos concretos (sección~\ref{sec:acciones}).
   \end{enumerate}
 \item \textbf{Etiquetado.} Cada recomendación recibe una categoría principal y, si procede, una secundaria entre C1--C7, asignadas por un LLM que sigue una guía de etiquetado escrita. Un informe tiene la categoría Ck si alguna de sus recomendaciones la tiene como principal o secundaria.
-\item \textbf{Validación del etiquetado.} Anotación manual de 169 recomendaciones de 69 informes: \textbf{kappa de Cohen 0,92} en conjunto. La categoría más difícil es C6 (SGS, kappa 0,76), la más abstracta.
+\item \textbf{Validación del etiquetado.} Anotación manual de 169 recomendaciones de 69 informes: kappa de Cohen 0,92 en conjunto. La categoría más difícil es C6 (SGS, kappa 0,76), la más abstracta.
 \item \textbf{Caso de estudio reservado.} Angrois (2013) se excluye del entrenamiento y se usa solo para las explicaciones locales.
 \end{itemize}
 
@@ -64,9 +64,9 @@
 \item \textbf{Baseline.} TF-IDF + regresión logística one-vs-rest: sencillo, rápido e interpretable por palabras.
 \item \textbf{Modelo principal}, en tres pasos:
   \begin{enumerate}
-  \item Cada informe se divide en \emph{fragmentos} de 200 palabras.
-  \item Cada fragmento se codifica con \texttt{multilingual-e5-base} \emph{congelado} (sin fine-tuning, adecuado con solo 208 informes de entrenamiento).
-  \item El vector del informe es la \emph{media} de los fragmentos; encima, una regresión logística por categoría con regularización fuerte ($C=0{,}001$) y más peso a los informes recientes.
+  \item Cada informe se divide en fragmentos de 200 palabras.
+  \item Cada fragmento se codifica con \texttt{multilingual-e5-base} congelado (sin fine-tuning, adecuado con solo 208 informes de entrenamiento).
+  \item El vector del informe es la media de los fragmentos; encima, una regresión logística por categoría con regularización fuerte ($C=0{,}001$) y más peso a los informes recientes.
   \end{enumerate}
 \item \textbf{Comparaciones.}
   \begin{itemize}
@@ -78,7 +78,7 @@
 
 \subsection*{Técnicas de XAI}
 \begin{itemize}
-\item \textbf{Explicable por diseño.} Se eligió una cabeza lineal sobre una media para que la puntuación de cada categoría se descomponga \emph{exactamente} en contribuciones de fragmentos:
+\item \textbf{Explicable por diseño.} Se eligió una cabeza lineal sobre una media para que la puntuación de cada categoría se descomponga exactamente en contribuciones de fragmentos:
 \[\text{logit}_k = b_k + \frac{1}{n}\sum_i W_k\cdot(e_i-\bar e).\]
 Cada término de la suma es lo que aporta el fragmento $i$ a la categoría $k$: no es una aproximación, sino la propia cuenta del modelo.
 \item \textbf{Técnicas post-hoc} complementarias, globales, locales y de evaluación de las explicaciones: la Tabla~\ref{tab:tecnicas} resume cada una y por qué es apropiada.
@@ -118,7 +118,7 @@ Modelo & F1 test & AUC test\\
 \midrule
 TF-IDF + LR (baseline) & 0,393 & 0,757\\
 e5 + LR, entrenado con 2006--2012 & 0,564 & 0,775\\
-\textbf{e5 + LR, 2006--2015, recencia, nombres anonimizados (principal)} & \textbf{0,673} [0,56; 0,74] & \textbf{0,817}\\
+e5 + LR, 2006--2015, recencia, nombres anonimizados (principal) & 0,673 [0,56; 0,74] & 0,817\\
 BETO fine-tuning (2006--2015) & 0,635 & 0,817\\
 LLM leyendo el informe (sin entrenamiento) & 0,828 & 0,946\\
 \bottomrule
@@ -129,7 +129,7 @@ El modelo principal supera al baseline de forma significativa (+0,28 de F1). Un 
 
 \subsection{Explicaciones globales}
 
-\textbf{IG agregado.} Tras anonimizar, las palabras principales de cada categoría son términos técnicos coherentes con su definición (Tabla~\ref{tab:anon}): C2 \emph{señal, vacío, bts, parada, telefónico, consigna}; C4 \emph{maquinista, autorización, formación, habilitación}; C6 \emph{circulación, administrador, gestión, seguridad}. ``bts'' parece un atajo porque solo sale en 2 informes, pero es el \emph{Bloqueo Telefónico Supletorio}, un régimen de circulación y causa legítima de recomendaciones de procedimiento.
+\textbf{IG agregado.} Tras anonimizar, las palabras principales de cada categoría son términos técnicos coherentes con su definición (Tabla~\ref{tab:anon}): C2 señal, vacío, bts, parada, telefónico, consigna; C4 maquinista, autorización, formación, habilitación; C6 circulación, administrador, gestión, seguridad. ``bts'' parece un atajo porque solo sale en 2 informes, pero es el Bloqueo Telefónico Supletorio, un régimen de circulación y causa legítima de recomendaciones de procedimiento.
 
 \textbf{¿Qué recomendaciones se deciden con los hechos y cuáles con el análisis?} Entrené el mismo modelo leyendo solo resumen y hechos, lo que se sabe en los primeros días (Figura~\ref{fig:hechos}). C1, C3 y C7 se predicen igual (AUC 0,95, 0,79 y 0,97): son recomendaciones previsibles por el tipo de suceso. C2, C4 y C5 pierden entre 0,08 y 0,12, y C6 cae a 0,50, el azar: las recomendaciones de formación, procedimientos y gestión de la seguridad solo aparecen si la investigación las analiza. En conjunto, el AUC baja 0,06 (IC95 $-0{,}10$ a $-0{,}01$).
 
@@ -175,7 +175,7 @@ Angrois (24/07/2013, 80 fallecidos) es el accidente más grave del archivo y el 
 \label{fig:metodos}
 \end{figure}
 
-\textbf{Por ejemplos.} El informe más parecido a Angrois es O Porriño (ES-5165, 2016; similitud 0,60): otro descarrilamiento por exceso de velocidad, que comparte las cuatro categorías. Al leerlos juntos, O Porriño repite dos recomendaciones de Angrois: la grabación de audio en cabina (``\emph{en caso de que aún no dispongan de ellos}'') y el análisis de riesgos operacionales.
+\textbf{Por ejemplos.} El informe más parecido a Angrois es O Porriño (ES-5165, 2016; similitud 0,60): otro descarrilamiento por exceso de velocidad, que comparte las cuatro categorías. Al leerlos juntos, O Porriño repite dos recomendaciones de Angrois: la grabación de audio en cabina (``en caso de que aún no dispongan de ellos'') y el análisis de riesgos operacionales.
 
 \subsection{Evaluación de las explicaciones}
 
@@ -211,12 +211,12 @@ Qué mostró la explicación & Acción & Antes $\rightarrow$ después\\
 Palabras de la tabla de recomendaciones en el resumen (fuga 1) & Corregir la segmentación (31 informes) & F1 CV TF-IDF 0,670 $\rightarrow$ 0,634\\
 ``Ver Recomendación 64/2024-1'', ``se establecen 3 recomendaciones'' (fuga 2) & Limpiar las referencias & e5 0,59 $\rightarrow$ 0,56; BETO 0,64 $\rightarrow$ 0,62\\
 Las categorías cambian con los años (C7 56\,\% $\rightarrow$ 0\,\%, C6 1\,\% $\rightarrow$ 62\,\%) & Reentrenar con 2006--2015 y pesos de recencia & F1 test 0,564 $\rightarrow$ 0,659\\
-IG global usa nombres de casos (\emph{toro}, \emph{25538}, \emph{tardienta}) & Anonimizar nombres propios & Palabras de caso 15 $\rightarrow$ 5 de 70; F1 0,659 $\rightarrow$ 0,673; AUC C6 0,56 $\rightarrow$ 0,61\\
+IG global usa nombres de casos (toro, 25538, tardienta) & Anonimizar nombres propios & Palabras de caso 15 $\rightarrow$ 5 de 70; F1 0,659 $\rightarrow$ 0,673; AUC C6 0,56 $\rightarrow$ 0,61\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Las fugas \emph{bajan} la métrica al corregirlas: el modelo memorizaba la redacción de las recomendaciones. Todas las cifras de este informe son posteriores a ambas correcciones. La anonimización se adoptó con una regla fijada antes (no perder más de 0,02 de F1 en validación); la métrica casi no cambia, pero el modelo acierta por razones defendibles (Figura~\ref{fig:memo}, Tabla~\ref{tab:anon}).
+Las fugas bajan la métrica al corregirlas: el modelo memorizaba la redacción de las recomendaciones. Todas las cifras de este informe son posteriores a ambas correcciones. La anonimización se adoptó con una regla fijada antes (no perder más de 0,02 de F1 en validación); la métrica casi no cambia, pero el modelo acierta por razones defendibles (Figura~\ref{fig:memo}, Tabla~\ref{tab:anon}).
 
 \begin{figure}[H]
 \centering
@@ -242,7 +242,7 @@ C6 & estación, \textbf{gijón}, puerto, \textbf{tardienta}, bts, \textbf{barcel
 
 Cada uno de los 299 informes se analiza con un modelo que no lo vio (validación cruzada para 2006--2015).
 \begin{itemize}
-\item \textbf{Coherencia.} El texto respalda 285 de las 393 categorías emitidas (73\,\%). Hay 12 \emph{posibles huecos} fuertes ($p\ge0{,}7$ sin recomendación), todos de pasos a nivel en 2006--2009, y 3 recomendaciones con poco respaldo ($p<0{,}3$).
+\item \textbf{Coherencia.} El texto respalda 285 de las 393 categorías emitidas (73\,\%). Hay 12 posibles huecos fuertes ($p\ge0{,}7$ sin recomendación), todos de pasos a nivel en 2006--2009, y 3 recomendaciones con poco respaldo ($p<0{,}3$).
 \item \textbf{El ``porqué no''.} El motivo para no recomendar está en la sección de recomendaciones, que el modelo no puede leer sin fuga. Una capa de auditoría separada la lee con reglas explícitas: de los 12 huecos, 8 los justifica el propio informe, 3 no dan motivo y 1 es un posible error de etiqueta. Un hueco justificado sigue siendo auditable: en Figueres (ES-485, 2008) no se recomienda nada porque ``está prevista la supresión del paso a nivel'', y cuatro meses después hay otro accidente en el mismo paso a nivel.
 \item \textbf{Las lecciones se repiten.} 12 informes (2009--2017) reiteran explícitamente 17 recomendaciones anteriores. La XAI lo encontró de forma indirecta: antes de anonimizar, C6 se apoyaba en ``Pradell'', un lugar de la línea 210 que aparece en tres informes, todos con recomendación de SGS; ES-5433 (2017) reitera dos recomendaciones de 2016 sobre ese tramo. Lo que parecía memorización era un problema recurrente. Angrois y O Porriño son otro ejemplo.
 \item \textbf{Dónde auditar.} Las recomendaciones de formación, procedimientos y gestión de la seguridad dependen del análisis (Figura~\ref{fig:hechos}): son las que más merece la pena revisar.
@@ -264,9 +264,9 @@ Cada uno de los 299 informes se analiza con un modelo que no lo vio (validación
 
 \textbf{Dónde engañan las explicaciones.}
 \begin{itemize}
-\item \emph{La palabra no es fiable.} IG, SHAP y LIME discrepan incluso en el pasaje central de Angrois, LIME destaca palabras vacías, y los tres ponen arriba el marcador \texttt{NOMBRE}: el modelo ya no sabe \emph{qué} estación es, pero sigue usando \emph{que} haya nombres. El nivel exacto, fiel y estable es el fragmento.
+\item \emph{La palabra no es fiable.} IG, SHAP y LIME discrepan incluso en el pasaje central de Angrois, LIME destaca palabras vacías, y los tres ponen arriba el marcador \texttt{NOMBRE}: el modelo ya no sabe qué estación es, pero sigue usando que haya nombres. El nivel exacto, fiel y estable es el fragmento.
 \item \emph{Un atajo puede ser un hallazgo, y al revés.} ``bts'' parecía un atajo y era un término técnico; ``Pradell'' parecía memoria y era un tramo con accidentes repetidos. Sin alguien que conozca el dominio, la misma explicación lleva a conclusiones opuestas.
-\item \emph{SHAP global puede no superar la randomización.} En la FRA, SHAP delató una fuga (6 de las 10 variables principales se conocen \emph{después} del accidente; el modelo honesto baja de 0,674 a 0,441 de F1). Pero con etiquetas barajadas el ranking SHAP global se parece al real ($\rho=0{,}83$): refleja en parte qué variables permiten particionar los datos.
+\item \emph{SHAP global puede no superar la randomización.} En la FRA, SHAP delató una fuga (6 de las 10 variables principales se conocen después del accidente; el modelo honesto baja de 0,674 a 0,441 de F1). Pero con etiquetas barajadas el ranking SHAP global se parece al real ($\rho=0{,}83$): refleja en parte qué variables permiten particionar los datos.
 \item \emph{Un modelo poco seguro puede tener evidencia.} En Angrois, el análisis empuja en la dirección correcta, pero con la regularización fuerte no cruza 0,5. Sin la descomposición, se leería ``el texto no respalda nada''.
 \end{itemize}
 
